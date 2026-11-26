@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AxcyOS 设计白皮书 · 基于 Windows 10 的桌面体验发行版</title>
+<style>
+:root{
+  --ink:#1d1d1f; --ink-2:#4a4a4f; --ink-3:#86868b;
+  --bg:#fbfbfd; --card:#ffffff; --line:rgba(0,0,0,.08);
+  --blue:#0071e3; --blue-soft:#e8f1fd;
+  --green:#0a8f5c; --amber:#b25000; --red:#c4302b;
+  --grad:linear-gradient(135deg,#5b8def 0%,#8a6cf0 45%,#e06bd7 100%);
+  --radius:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg); color:var(--ink);
+  -webkit-font-smoothing:antialiased; line-height:1.75; font-size:15px;
+}
+/* ===== 顶部品牌条 ===== */
+.topbar{
+  position:sticky; top:0; z-index:20;
+  display:flex; align-items:center; gap:12px;
+  padding:0 28px; height:52px;
+  background:rgba(251,251,253,.88); backdrop-filter:blur(20px) saturate(180%);
+  border-bottom:1px solid var(--line);
+}
+.logo{width:22px;height:22px;border-radius:7px;background:var(--grad);box-shadow:0 2px 8px rgba(107,108,240,.35)}
+.brand{font-weight:600;letter-spacing:.02em}
+.brand small{font-weight:400;color:var(--ink-3);margin-left:8px;letter-spacing:0}
+.topbar .right{margin-left:auto;color:var(--ink-3);font-size:13px}
+/* ===== 封面 ===== */
+.hero{position:relative;overflow:hidden;padding:92px 28px 76px;background:
+  radial-gradient(900px 420px at 12% -10%,rgba(91,141,239,.16),transparent 70%),
+  radial-gradient(760px 420px at 88% 0%,rgba(224,107,215,.16),transparent 70%),#fff;}
+.hero::after{content:"";position:absolute;inset:auto 0 0 0;height:1px;background:var(--line)}
+.wrap{max-width:1080px;margin:0 auto}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;letter-spacing:.12em;
+  color:var(--blue);text-transform:uppercase;margin-bottom:22px}
+.eyebrow i{width:26px;height:2px;background:var(--blue);display:block;border-radius:2px}
+h1{font-size:clamp(34px,5vw,58px);line-height:1.12;letter-spacing:-.02em;font-weight:700;max-width:820px}
+h1 em{font-style:normal;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{margin-top:20px;font-size:17px;color:var(--ink-2);max-width:720px}
+.pillrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:32px}
+.pill{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 15px;font-size:13px;color:var(--ink-2);
+  box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:44px}
+.meta-grid div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.meta-grid span{display:block;font-size:12px;color:var(--ink-3);letter-spacing:.04em;margin-bottom:4px}
+.meta-grid strong{font-size:14.5px;font-weight:600}
+/* ===== 正文布局 ===== */
+.body{max-width:1080px;margin:0 auto;padding:0 28px 100px;display:grid;grid-template-columns:210px 1fr;gap:56px}
+@media(max-width:900px){.body{grid-template-columns:1fr;gap:0}.toc{display:none}}
+.toc{position:sticky;top:88px;align-self:start;font-size:13px;padding-top:40px}
+.toc h4{font-size:11.5px;letter-spacing:.12em;color:var(--ink-3);text-transform:uppercase;margin-bottom:12px}
+.toc a{display:block;color:var(--ink-2);text-decoration:none;padding:5px 10px;border-left:2px solid transparent;border-radius:0 6px 6px 0}
+.toc a:hover{color:var(--blue);background:var(--blue-soft);border-left-color:var(--blue)}
+main{padding-top:48px;min-width:0}
+section{margin-bottom:64px;scroll-margin-top:80px}
+.kicker{font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--blue);text-transform:uppercase}
+h2{font-size:clamp(24px,3vw,32px);letter-spacing:-.015em;line-height:1.25;margin:8px 0 14px;font-weight:700}
+h3{font-size:17.5px;font-weight:600;margin:30px 0 10px}
+p{color:var(--ink-2);margin-bottom:14px}
+p strong{color:var(--ink)}
+ul,ol{padding-left:20px;color:var(--ink-2);margin-bottom:16px}
+li{margin-bottom:7px}
+li::marker{color:var(--ink-3)}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px 26px;box-shadow:0 1px 2px rgba(0,0,0,.03),0 12px 30px -18px rgba(0,0,0,.18)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+@media(max-width:700px){.grid2{grid-template-columns:1fr}}
+.mini{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.mini h5{font-size:14.5px;font-weight:600;margin-bottom:6px}
+.mini p{font-size:13.5px;margin:0;line-height:1.65}
+
+.callout{border-radius:14px;padding:18px 22px;margin:18px 0;font-size:14px;line-height:1.7;border:1px solid}
+.callout.warn{background:#fff8ef;border-color:#f3dcc0;color:#7a4a12}
+.callout.info{background:#f0f6ff;border-color:#d3e2fb;color:#1f4b8a}
+.callout.danger{background:#fff2f1;border-color:#f6d3d0;color:#8a2b26}
+.callout b{display:block;margin-bottom:4px}
+
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;margin:16px 0 22px;background:#fff;
+  border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th{background:#f6f6f9;text-align:left;font-weight:600;color:var(--ink);padding:11px 14px;font-size:12.5px;letter-spacing:.02em;border-bottom:1px solid var(--line)}
+td{padding:11px 14px;color:var(--ink-2);border-bottom:1px solid rgba(0,0,0,.05);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td strong{color:var(--ink);font-weight:600}
+.tag{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:6px;font-weight:600;white-space:nowrap}
+.tag.b{background:#eaf3ff;color:#0b5bc4}
+.tag.g{background:#e8f8f0;color:#0a7a4e}
+.tag.a{background:#fff4e6;color:#9a5300}
+.tag.r{background:#ffeceb;color:#a52722}
+.tag.n{background:#f1f1f4;color:#5c5c63}
+
+/* 架构图 */
+.arch{background:#111114;border-radius:18px;padding:22px;margin:20px 0;color:#e8e8ee}
+.layer{display:flex;align-items:center;gap:16px;padding:14px 16px;border-radius:12px;margin-bottom:8px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09)}
+.layer:last-child{margin-bottom:0}
+.layer .no{font-size:11px;color:#9a9aa5;width:18px}
+.layer .t{font-weight:600;font-size:14px;width:132px;flex:none}
+.layer .d{font-size:12.5px;color:#a9a9b6;line-height:1.6}
+.layer:nth-child(1){background:linear-gradient(90deg,rgba(120,110,240,.22),rgba(255,255,255,.04))}
+.layer:nth-child(2){background:linear-gradient(90deg,rgba(80,150,240,.20),rgba(255,255,255,.04))}
+.layer:nth-child(4){background:linear-gradient(90deg,rgba(230,110,200,.16),rgba(255,255,255,.04))}
+@media(max-width:700px){.layer{flex-wrap:wrap}.layer .t{width:auto}}
+
+/* 视觉规范样张 */
+.tokens{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:18px 0}
+.sw{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.sw .chip{height:64px}
+.sw .txt{padding:9px 12px;font-size:11.5px;color:var(--ink-3);line-height:1.5}
+.sw .txt b{display:block;color:var(--ink);font-size:12.5px;font-weight:600}
+.radius-demo{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}
+.rd{width:92px;text-align:center;font-size:11.5px;color:var(--ink-3)}
+.rd i{display:block;height:64px;background:var(--grad);opacity:.9;margin-bottom:6px}
+/* 组件规格条 */
+.specrow{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px dashed rgba(0,0,0,.08);font-size:13.5px}
+.specrow span:first-child{color:var(--ink-3)}
+.specrow span:last-child{font-variant-numeric:tabular-nums;font-weight:600}
+/* 清单 */
+.checklist{columns:2;column-gap:28px;font-size:13.5px;color:var(--ink-2)}
+@media(max-width:700px){.checklist{columns:1}}
+.checklist li{break-inside:avoid;margin-bottom:8px;list-style:none;position:relative;padding-left:22px}
+.checklist li::before{content:"";position:absolute;left:0;top:7px;width:12px;height:12px;border:1.5px solid #c7c7cc;border-radius:4px}
+/* 后续方向 */
+.road{position:relative;padding-left:24px;margin-top:20px}
+.road::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:linear-gradient(#8a6cf0,#e06bd7)}
+.road .node{position:relative;margin-bottom:26px}
+.road .node::before{content:"";position:absolute;left:-24px;top:6px;width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid #8a6cf0}
+.road h5{font-size:14.5px;font-weight:600;margin-bottom:4px}
+.road h5 small{font-weight:500;color:var(--ink-3);margin-left:8px;font-size:12px}
+.road p{font-size:13.5px;margin:0}
+.footer{border-top:1px solid var(--line);padding:32px 28px 60px;color:var(--ink-3);font-size:12.5px;text-align:center}
+code{background:#f2f2f6;border-radius:6px;padding:1px 6px;font-size:.9em;font-family:"SF Mono","JetBrains Mono",Consolas,monospace;color:#3b3b42}
+.note-inline{font-size:12.5px;color:var(--ink-3);margin-top:-6px;margin-bottom:18px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo"></div>
+  <div class="brand">AxcyOS<small>设计白皮书</small></div>
+  <div class="right">2026.11</div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <div class="eyebrow"><i></i>Windows 10 · 桌面体验发行版</div>
+    <h1>把 Windows 的力气，<br>装进 <em>macOS 的壳</em>。</h1>
+    <p class="lede">AxcyOS 是一套以 Windows 10 为内核基座的定制桌面系统：保留完整的软件生态与驱动兼容性，剔除预装垃圾、后台噪音与隐私外泄路径，并用一套克制的设计语言重建外壳——统一图标、窗口、动效、Dock 与全局菜单栏。</p>
+    <div class="pillrow">
+      <div class="pill">✓ 干净：零预装、零推广、零弹窗</div>
+      <div class="pill">✓ 安全：最小权限 + 可审计遥测</div>
+      <div class="pill">✓ 兼容：EXE / MSI / Win32 / 游戏照跑</div>
+      <div class="pill">✓ 好上手：Win 用户 10 分钟适应</div>
+    </div>
+    <div class="meta-grid">
+      <div><span>基座候选</span><strong>Win10 LTSC 2021 / 22H2</strong></div>
+      <div><span>目标设备</span><strong>4GB 内存 · SSD · UEFI</strong></div>
+      <div><span>视觉参照</span><strong>macOS Big Sur 之后</strong></div>
+      <div><span>首发形态</span><strong>整备脚本 + 可交互原型</strong></div>
+    </div>
+  </div>
+</section>
+
+<div class="body">
+  <nav class="toc">
+    <h4>目录</h4>
+    <a href="#s1">01 产品定义</a>
+    <a href="#s2">02 基座选型（含 EOL 风险）</a>
+    <a href="#s3">03 四层架构</a>
+    <a href="#s4">04 精简清单</a>
+    <a href="#s5">05 安全与隐私基线</a>
+    <a href="#s6">06 macOS 观感规范</a>
+    <a href="#s7">07 三条实现路径</a>
+    <a href="#s8">08 脚本使用说明</a>
+    <a href="#s9">09 验收清单</a>
+    <a href="#s10">10 风险与合规</a>
+    <a href="#s11">11 后续方向</a>
+  </nav>
+
+  <main>
+
+  <!-- ===== 01 ===== -->
+  <section id="s1">
+    <div class="kicker">01 · Product Definition</div>
+    <h2>它是什么，以及刻意不是什么</h2>
+    <p>AxcyOS 的定位不是“再做一个精简版 Windows”，而是<strong>一套桌面体验标准</strong>：底层仍然由微软的 Servicing 体系（组件库、驱动模型、更新通道）负责稳定与兼容，所有“像不像 macOS”的部分都被收拢进一个可替换的外壳层。这样做的直接好处是——外壳坏了可以修，系统坏了可以修，两者互不牵连。</p>
+
+    <div class="grid2">
+      <div class="card">
+        <h5 style="font-size:14.5px;font-weight:600;margin-bottom:10px">它是</h5>
+        <ul style="margin-bottom:0">
+          <li><strong>体验发行版</strong>：不重写内核，只重写“看见和碰到的那一层”。</li>
+          <li><strong>可回滚的改造</strong>：每一步注册表/服务变更都留备份与还原点。</li>
+          <li><strong>面向普通人的成品</strong>：装完即用，不需要再折腾美化。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h5 style="font-size:14.5px;font-weight:600;margin-bottom:10px">它不是</h5>
+        <ul style="margin-bottom:0">
+          <li>不是 Linux 换皮，也不是把 Explorer 整个删掉的“极限精简”。</li>
+          <li>不是删掉 Defender、关掉全部更新的“裸奔加速版”。</li>
+          <li>不是一份可以直接发给别人安装的镜像（见第 10 节合规说明）。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="callout info">
+      <b>一句话验收标准</b>
+      一个从没用过 Mac 的人，第一次开机不会找不到“我的电脑”；一个用惯 Mac 的人，第一次上手不会觉得丑。这两件事同时做到，才算 AxcyOS。
+    </div>
+  </section>
+
+  <!-- ===== 02 ===== -->
+  <section id="s2">
+    <div class="kicker">02 · Base Selection</div>
+    <h2>基座选型：先解决“十年老系统”的寿命问题</h2>
+    <p>这是整个项目最先要面对、也最容易被忽略的一点：<strong>Windows 10 已经不再是“免费持续更新”的系统了。</strong>2025 年 10 月 14 日，家庭版/专业版/企业版统一结束常规支持，只剩扩展安全更新（ESU）在续命；消费级 ESU 已被延长到 2027 年 10 月，企业级 ESU 最远到 2028 年 10 月。<sup style="color:var(--ink-3);font-size:11px"> [来源：Microsoft Learn 版本资讯与 ESU 问答]</sup></p>
+    <p>因此 AxcyOS 的“安全”承诺不能靠口号，必须绑定一条明确的补丁来源。三种基座各有代价：</p>
+
+    <table>
+      <thead><tr><th style="width:22%">基座</th><th style="width:22%">支持期</th><th>优势</th><th>代价 / 风险</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>Win10 企业版 LTSC 2021</strong><br><span class="tag g">首选</span></td>
+          <td>到 2027 年 1 月</td>
+          <td>出厂就没有商店、Cortana、消费级推广组件；组件更新极少；镜像干净，精简工作量最小。</td>
+          <td>需要企业授权渠道；无 Store，需自行补装运行库与商店替代方案。</td>
+        </tr>
+        <tr>
+          <td><strong>Win10 专业版 22H2</strong><br><span class="tag a">大众可行</span></td>
+          <td>常规支持已终止<br>仅 ESU（消费级到 2027.10）</td>
+          <td>授权容易获得，驱动/软件兼容性最广，普通用户可自行装机。</td>
+          <td>预装与推广组件最多，需要脚本做“减法”；必须自行登记 ESU。</td>
+        </tr>
+        <tr>
+          <td><strong>第三方“极限精简版”</strong><br><span class="tag r">不推荐</span></td>
+          <td>不可控</td>
+          <td>开机快、内存占用低。</td>
+          <td>来源不可信、组件被砍导致更新失败、反作弊与 DRM 播放器直接崩溃、无补丁通道。</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout warn">
+      <b>给成品用户的强制提示</b>
+      AxcyOS 安装完成后，应在“关于本机”页明确显示：当前补丁通道 = 消费级 ESU / 企业级 ESU / 无（风险状态）。把系统寿命这件事摊在明面上，比藏在设置深处更负责任。
+    </div>
+
+    <p style="font-size:13.5px;color:var(--ink-3)">硬件门槛建议：x64 双核 2.0GHz 以上、4GB 内存（8GB 起步更稳）、SSD 64GB+、支持 UEFI 与 Secure Boot；TPM 2.0 非必需（Win10 不强制），但建议开启以配合 BitLocker。</p>
+  </section>
+
+  <!-- ===== 03 ===== -->
+  <section id="s3">
+    <div class="kicker">03 · Architecture</div>
+    <h2>四层架构：把“好看”与“稳定”解耦</h2>
+    <p>所有改造按层归位。上层出问题只回滚上层，绝不动内核；这是 AxcyOS 与市面精简版最大的分野。</p>
+
+    <div class="arch">
+      <div class="layer"><span class="no">04</span><span class="t">品牌层</span><span class="d">壁纸、图标包、字体、开机动画、OOBE 欢迎页、系统音效 · 纯资源，可整体替换</span></div>
+      <div class="layer"><span class="no">03</span><span class="t">外壳层 AxcyShell</span><span class="d">顶部全局菜单栏、底部 Dock、启动台、窗口装饰（红绿灯）、通知中心、控制中心、聚焦搜索 · 独立进程，崩溃不影响 Explorer</span></div>
+      <div class="layer"><span class="no">02</span><span class="t">策略层</span><span class="d">组策略与注册表基线、服务启停、Appx 清理、权限默认值、更新与遥测策略 · 全部由脚本固化并可导出备份</span></div>
+      <div class="layer"><span class="no">01</span><span class="t">基座层</span><span class="d">Windows 10 内核、驱动模型、Win32/WinRT 运行时、 Defender、补丁通道 · 只做“减噪”，不做“拆骨”</span></div>
+    </div>
+
+    <h3>外壳层的技术落点（自研版）</h3>
+    <div class="grid3">
+      <div class="mini">
+        <h5>菜单栏 / Dock 进程</h5>
+        <p>C# + WPF（或 WinUI 3），无边框透明窗口置顶，避开任务栏区域；毛玻璃用 <code>DwmSetWindowAttribute</code> 的系统亚克力，退化为半透明纯色。</p>
+      </div>
+      <div class="mini">
+        <h5>窗口红绿灯</h5>
+        <p>不改原生标题栏内部绘制，而是用 DWM 自定义框架 + 自绘三圆点覆盖层；最大化窗口自动隐藏标题栏绘制。</p>
+      </div>
+      <div class="mini">
+        <h5>全局交互</h5>
+        <p>低级键盘钩子接管 ⌘ 键映射（Ctrl↔Cmd 语义）、模拟 ⌘Q / ⌘W / ⌘Tab；用 UI Automation 取当前前台应用名喂给菜单栏。</p>
+      </div>
+    </div>
+
+    <p class="note-inline">若不做自研外壳，用现成工具拼装同样可以达到 80% 观感：Dock 用 Winstep Nexus / MyDockFinder，顶栏与小组件用 Rainmeter 皮肤，窗口按钮用 WindowBlinds 或系统主题补丁。差别是“可定制性”和“稳定性”都弱一档，且多数为付费或闭源。</p>
+  </section>
+
+  <!-- ===== 04 ===== -->
+  <section id="s4">
+    <div class="kicker">04 · Slimming</div>
+    <h2>精简清单：只拿走“噪音”，不拿走“地基”</h2>
+    <p>原则是三条：<strong>① 能卸载的只卸应用层，不卸框架层；② 任何会影响补丁、驱动、反作弊、打印、输入法的组件一律保留；③ 每一步都要能还原。</strong></p>
+
+    <h3>应用层（Appx / 预装软件）</h3>
+    <table>
+      <thead><tr><th style="width:30%">包名 / 组件</th><th style="width:22%">说明</th><th>动作</th></tr></thead>
+      <tbody>
+        <tr><td><code>Microsoft.549981C3F5F10</code></td><td>Cortana</td><td>移除 + 策略禁用</td></tr>
+        <tr><td><code>Microsoft.BingNews / BingWeather</code></td><td>资讯与天气（含推广）</td><td>移除</td></tr>
+        <tr><td><code>Microsoft.GetHelp / Getstarted</code></td><td>使用技巧与“入门”推荐</td><td>移除</td></tr>
+        <tr><td><code>Microsoft.MicrosoftOfficeHub</code></td><td>Office 推广入口</td><td>移除</td></tr>
+        <tr><td><code>Microsoft.MicrosoftSolitaireCollection</code></td><td>纸牌游戏（带广告）</td><td>移除</td></tr>
+        <tr><td><code>Microsoft.People / SkypeApp</code></td><td>人脉、Skype</td><td>移除</td></tr>
+        <tr><td><code>Microsoft.ZuneMusic / ZuneVideo</code></td><td>Groove 音乐 / 电影电视</td><td>移除（由自选播放器替代）</td></tr>
+        <tr><td><code>Microsoft.YourPhone</code></td><td>手机连接</td><td>移除</td></tr>
+        <tr><td><code>Microsoft.WindowsFeedbackHub</code></td><td>反馈中心</td><td>移除</td></tr>
+        <tr><td><code>Microsoft.Xbox*</code>（App / GamingOverlay / SpeechToText）</td><td>Xbox 生态</td><td>默认移除；<strong>玩 Xbox 生态游戏则保留</strong></td></tr>
+        <tr><td><code>Microsoft.MixedReality.Portal / 3D / Print3D</code></td><td>MR、3D 查看器、3D 打印</td><td>移除</td></tr>
+        <tr><td>OneDrive / Teams（Machine-Wide）</td><td>云盘与协作客户端</td><td>卸载并阻断自启；需要时由用户自行安装</td></tr>
+        <tr><td>Microsoft Edge</td><td>系统浏览器</td><td><span class="tag a">保留</span>靠它救急与更新部分组件；仅关闭推广与默认捆绑入口</td></tr>
+      </tbody>
+    </table>
+
+    <h3>服务层（只动这几项，其余不碰）</h3>
+    <table>
+      <thead><tr><th style="width:26%">服务</th><th style="width:12%">默认</th><th style="width:14%">处置</th><th>理由</th></tr></thead>
+      <tbody>
+        <tr><td>DiagTrack（遥测）</td><td>自动</td><td>禁用</td><td>唯一的常驻外连大户，禁用后配策略即可归零</td></tr>
+        <tr><td>dmwappushservice</td><td>手动</td><td>禁用</td><td>WAP 推送，普通桌面机无用</td></tr>
+        <tr><td>MapsBroker</td><td>自动（延迟）</td><td>手动</td><td>离线地图下载服务，按需启动即可</td></tr>
+        <tr><td>SysMain（原 Superfetch）</td><td>自动</td><td><span class="tag a">按机型</span></td><td>机械盘收益明显，NVMe 上收益有限；SSD 机器可禁用换更低后台占用</td></tr>
+        <tr><td>WerSvc（错误报告）</td><td>手动</td><td>保留</td><td>崩溃诊断靠它，别为省几 MB 丢掉可维护性</td></tr>
+        <tr><td>WSearch（索引）</td><td>自动</td><td><strong>保留</strong></td><td>“像 Mac 一样好搜”是核心体验，索引不能砍</td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout danger">
+      <b>绝对不能碰的清单</b>
+      Defender 与安全中心、Windows Update 服务与更新代理、.NET / VC++ 运行库、Windows Installer、打印后台（Print Spooler）、音频与蓝牙栈、输入法框架（TSF）、UAC、DWM、WLAN AutoConfig、BitLocker 相关服务。市面多数“精简版”就死在这里：装不上驱动、更新报 0x80073712、游戏反作弊拒绝启动。
+    </div>
+  </section>
+
+  <!-- ===== 05 ===== -->
+  <section id="s5">
+    <div class="kicker">05 · Privacy & Security</div>
+    <h2>隐私与安全基线：默认就设成“最省心”的那一档</h2>
+    <p>AxcyOS 的口号是“安全”，那就必须把默认值调到保守一侧，同时不打扰用户。基线共六组：</p>
+
+    <div class="grid2">
+      <div class="mini"><h5>A. 数据外传面</h5><p>诊断数据设为企业最低档（Security 级）、关闭广告 ID、关闭活动历史与云剪贴板同步、关闭“体验共享”、反馈频率设为“从不”、关闭输入法云联想与手写上报。</p></div>
+      <div class="mini"><h5>B. 权限面</h5><p>相机/麦克风/位置/通讯录/文件系统访问默认“询问”，非系统应用一律拒绝；关闭应用后台运行；禁用自动播放与外设默认授权。</p></div>
+      <div class="mini"><h5>C. 账户与加密</h5><p>默认引导创建本地账户（不强制微软账号、不强制联网）；开箱即提示启用设备加密/BitLocker；关闭“快速启动”以避免双系统与 NTFS 锁问题。</p></div>
+      <div class="mini"><h5>D. 网络面</h5><p>默认开启 DoH（加密 DNS）、关闭 SMBv1、关闭 NetBIOS 广播、关闭远程协助与 RDP（除非用户显式开启）、防火墙三档全开。</p></div>
+      <div class="mini"><h5>E. 更新面</h5><p><strong>不关更新</strong>，改为“延迟 30 天 + 只装安全更新”，功能更新手动确认；补丁通道状态在“关于本机”里可见。</p></div>
+      <div class="mini"><h5>F. 可审计</h5><p>提供“本次整备做了什么”报告：每条变更写进日志（含原值），一键导出，可对照还原。安全感来自可查，而不是来自宣传语。</p></div>
+    </div>
+    <p class="note-inline" style="margin-top:16px;margin-bottom:0">本期落地范围：遥测档位、广告 ID、活动历史、剪贴板、反馈频率、Cortana 与网络搜索、SMBv1、RDP 与远程协助、自动播放、LLMNR、SmartScreen、Defender、更新延迟。DoH、NetBIOS 与快速启动涉及网卡/电源细节，按机型适配。</p>
+  </section>
+
+  <!-- ===== 06 ===== -->
+  <section id="s6">
+    <div class="kicker">06 · Visual Language</div>
+    <h2>macOS 观感规范：把它拆成可执行的数值</h2>
+    <p>“像 macOS”不是感觉，是一组可以抄进设计文件的数字。以下是 AxcyOS 的设计令牌，外壳层与所有第一方应用必须共用同一套。</p>
+
+    <h3>色板</h3>
+    <div class="tokens">
+      <div class="sw"><div class="chip" style="background:#f2f2f7"></div><div class="txt"><b>窗口底 #F2F2F7</b>浅色主背景</div></div>
+      <div class="sw"><div class="chip" style="background:#ffffff"></div><div class="txt"><b>内容面 #FFFFFF</b>卡片、列表</div></div>
+      <div class="sw"><div class="chip" style="background:#1c1c1e"></div><div class="txt"><b>深色底 #1C1C1E</b>深色模式主背景</div></div>
+      <div class="sw"><div class="chip" style="background:#2c2c2e"></div><div class="txt"><b>深色面 #2C2C2E</b>深色卡片</div></div>
+      <div class="sw"><div class="chip" style="background:#007aff"></div><div class="txt"><b>强调色 #007AFF</b>选中、主按钮</div></div>
+      <div class="sw"><div class="chip" style="background:#ff453a"></div><div class="txt"><b>警示 #FF453A</b>关闭、删除</div></div>
+      <div class="sw"><div class="chip" style="background:#ff9f0a"></div><div class="txt"><b>提示 #FF9F0A</b>次要警告</div></div>
+      <div class="sw"><div class="chip" style="background:#30d158"></div><div class="txt"><b>成功 #30D158</b>完成、可用</div></div>
+      <div class="sw"><div class="chip" style="background:linear-gradient(135deg,#5b8def,#8a6cf0 50%,#e06bd7)"></div><div class="txt"><b>品牌渐变</b>Logo、欢迎页、OOBE</div></div>
+    </div>
+
+    <h3>字体与层级</h3>
+    <div class="specrow"><span>系统字重范围</span><span>400 / 500 / 600 / 700（不用 300 以下细体）</span></div>
+    <div class="specrow"><span>界面正文</span><span>13px · 行高 1.5 · 字距 -0.01em</span></div>
+    <div class="specrow"><span>标题 / 大标题</span><span>17px 600 / 28px 700</span></div>
+    <div class="specrow"><span>中文字族</span><span>思源黑体 / PingFang SC 回退</span></div>
+    <div class="specrow"><span>西文字族</span><span>Inter（开源）替代 SF Pro，避免授权问题</span></div>
+    <p class="note-inline">SF Pro 与苹方不可再分发，成品发行绝不能打包；用 Inter + 思源黑体可得到 90% 以上的观感且完全合法。</p>
+
+    <h3>圆角、间距、阴影</h3>
+    <div class="radius-demo">
+      <div class="rd"><i style="border-radius:6px"></i>6 · 小控件</div>
+      <div class="rd"><i style="border-radius:10px"></i>10 · 窗口</div>
+      <div class="rd"><i style="border-radius:14px"></i>14 · 卡片</div>
+      <div class="rd"><i style="border-radius:18px"></i>18 · Dock 图标</div>
+      <div class="rd"><i style="border-radius:50%"></i>圆形 · 头像</div>
+    </div>
+    <div class="specrow"><span>间距栅格</span><span>4pt 基础，常用 8 / 12 / 16 / 24</span></div>
+    <div class="specrow"><span>窗口阴影（非焦点）</span><span>0 8 24 -8 rgba(0,0,0,.18)</span></div>
+    <div class="specrow"><span>窗口阴影（焦点）</span><span>0 24 60 -12 rgba(0,0,0,.32)</span></div>
+    <div class="specrow"><span>毛玻璃</span><span>blur 30px + saturate 180% + 白色 8% 叠层</span></div>
+
+    <h3>动效曲线</h3>
+    <div class="specrow"><span>标准过渡</span><span>280ms · cubic-bezier(.32,.72,0,1)</span></div>
+    <div class="specrow"><span>面板展开（控制中心）</span><span>320ms · 缩放 0.96→1 + 透明度</span></div>
+    <div class="specrow"><span>窗口最小化</span><span>420ms · 缩放至 Dock 图标位置 + 淡出</span></div>
+    <div class="specrow"><span>Dock 悬停放大</span><span>120ms 跟随 · 邻近图标 1.0–1.45 倍</span></div>
+    <div class="specrow"><span>禁止项</span><span>弹跳、闪烁、超过 600ms 的转场</span></div>
+
+    <h3>关键组件尺寸</h3>
+    <div class="grid2">
+      <div class="mini"><h5>全局菜单栏</h5><p>高 26px，背景 blur(30px)；左侧 Axcy 标记 + 应用名 + 菜单项，右侧为状态区（输入法、Wi-Fi、电池、控制中心、时钟）。</p></div>
+      <div class="mini"><h5>Dock</h5><p>高 64px、圆角 18px、图标 48px、间距 10px、下边距 8px；运行中应用图标下方有 4px 指示点；废纸篓常驻最右。</p></div>
+      <div class="mini"><h5>窗口</h5><p>圆角 10px，标题栏 52px；交通灯 12px 圆点、间距 8px、距左 16px；失焦时三灯变灰。</p></div>
+      <div class="mini"><h5>启动台</h5><p>全屏模糊层，7 列图标网格，搜索框置顶；打开动效为整体放大 1.04 → 1.0。</p></div>
+    </div>
+
+    <div class="callout warn">
+      <b>一个必须诚实说明的取舍</b>
+      Windows 原生窗口按钮在右侧，且第三方应用（Office、浏览器、Adobe）会自行绘制标题栏。要做到“红绿灯在左侧”，只能靠外壳层做覆盖式装饰，覆盖不到的窗口会出现“红绿灯 + 原生按钮”并存。规范因此定义两档：<strong>A 档（自研外壳，统一左侧）</strong>与<strong>B 档（工具拼装，保留右侧但改圆点三色）</strong>。B 档是多数人能真正落地的版本。
+    </div>
+  </section>
+
+  <!-- ===== 07 ===== -->
+  <section id="s7">
+    <div class="kicker">07 · Implementation</div>
+    <h2>三条实现路径：按你的条件和野心选</h2>
+
+    <div class="grid3">
+      <div class="card">
+        <span class="tag g">A · 就地整备</span>
+        <h5 style="margin:10px 0 8px;font-size:15px">就地整备，风险最低</h5>
+        <p style="font-size:13.5px;margin:0">在已装好的 Win10 上跑 <code>AxcyOS-Setup.ps1</code>：精简、隐私、主题、壁纸、字体、图标缓存、任务栏整备一次到位，全程留还原点。适合先看效果、再决定要不要做镜像。</p>
+      </div>
+      <div class="card">
+        <span class="tag b">B · 离线镜像</span>
+        <h5 style="margin:10px 0 8px;font-size:15px">离线镜像，产出可安装 ISO</h5>
+        <p style="font-size:13.5px;margin:0">LTSC/22H2 原版 ISO → DISM 挂载 → 移除组件与 Appx → 注入主题/字体/脚本 → <code>unattend.xml</code> 里用 FirstLogonCommands 首启自动整备 → sysprep 封装 → oscdimg 出 ISO → 虚拟机三轮测试。</p>
+      </div>
+      <div class="card">
+        <span class="tag a">C · 自研外壳</span>
+        <h5 style="margin:10px 0 8px;font-size:15px">自研外壳，完整桌面体验</h5>
+        <p style="font-size:13.5px;margin:0">A/B 之上再写 AxcyShell：顶栏、Dock、启动台、窗口装饰、⌘ 键位映射、聚焦搜索。用 C#/WPF + UI Automation，独立进程，可单独启动与崩溃恢复。</p>
+      </div>
+    </div>
+
+    <h3>路径 B 的具体步骤（可直接照做）</h3>
+    <ol>
+      <li><strong>准备</strong>：原版 ISO、Windows ADK（含 DISM 与 oscdimg）、一台虚拟机（Hyper-V/VMware，建议 4GB/64GB）。</li>
+      <li><strong>挂载与导出</strong>：<code>dism /Mount-Image /ImageFile:install.wim /Index:1 /MountDir:.\mount</code>，先导出到 <code>install_edit.wim</code> 再动手，原文件永不动。</li>
+      <li><strong>移除组件</strong>：用 <code>dism /Remove-AppxProvisionedPackage</code> 删预置 Appx，<code>/Remove-WindowsPackage</code> 删可选功能（谨慎，先备份清单）。</li>
+      <li><strong>注入资源</strong>：字体复制到 <code>Windows\Fonts</code> 并写注册表；图标包替换 shell32/imageres 需同时刷新图标缓存；壁纸放 <code>Web\Wallpaper\AxcyOS</code>。</li>
+      <li><strong>首启自动化</strong>：<code>unattend.xml</code> 的 FirstLogonCommands 调用随镜像附带的整备脚本，实现“装完即成品”。</li>
+      <li><strong>封装</strong>：<code>sysprep /generalize /oobe /shutdown</code> → 捕获 wim → <code>oscdimg -m -o -u2 -udfver102 -bootdata:2#p0,e,b...etfsboot.com#p1,e,b...efisys.bin</code> 生成双启动 ISO。</li>
+      <li><strong>测试</strong>：干净 VM 装一轮、升级一轮、双屏与 150% DPI 一轮；对照第 09 节验收清单。</li>
+    </ol>
+
+    <div class="callout info">
+      <b>成本提示</b>
+      路径 B 每改一次组件就要重封装一次，试错成本高；建议先用 A 把“策略值”调到满意，再把定稿的脚本塞进镜像——这也是本方案附带的脚本按“可重复执行、幂等”设计的原因。
+    </div>
+  </section>
+
+  <!-- ===== 08 ===== -->
+  <section id="s8">
+    <div class="kicker">08 · The Script</div>
+    <h2>AxcyOS-Setup.ps1：一次整备，全程留痕</h2>
+    <p>脚本是路径 A 的执行体，也是路径 B 首启自动化的同一份东西。设计要点：<strong>幂等（可重复跑）</strong>、<strong>默认先演练</strong>、<strong>每步写日志并导出原值</strong>、<strong>失败不中断整体</strong>。</p>
+
+    <table>
+      <thead><tr><th style="width:24%">参数</th><th style="width:26%">作用</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><code>-DryRun</code></td><td>只预览不落地</td><td>打印将要执行的每一步与目标值，不做任何修改。第一次务必先跑它。</td></tr>
+        <tr><td><code>-SkipApps</code></td><td>跳过 Appx 清理</td><td>企业环境已有应用管控时使用。</td></tr>
+        <tr><td><code>-KeepXbox</code></td><td>保留 Xbox 组件</td><td>玩 Game Pass / Xbox 生态游戏时必加，否则可能影响登录与成就。</td></tr>
+        <tr><td><code>-KeepSysMain</code></td><td>保留 SysMain</td><td>机械硬盘或老机器建议保留。</td></tr>
+        <tr><td><code>-NoRestorePoint</code></td><td>不创建还原点</td><td>仅在已有镜像快照时使用。</td></tr>
+        <tr><td><code>-LogDir</code></td><td>日志目录</td><td>默认 <code>E:\AxcyOS\logs</code>，自动回退到 <code>%USERPROFILE%\AxcyOS\logs</code>。</td></tr>
+        <tr><td><code>-Unattended</code></td><td>无人值守</td><td>跳过交互确认与重启询问，供镜像首启自动化（FirstLogonCommands）调用。</td></tr>
+        <tr><td><code>-Restore</code></td><td>还原</td><td>导入备份的注册表、恢复服务启动类型；已卸载的应用需手动重装。</td></tr>
+      </tbody>
+    </table>
+
+    <p>标准用法（管理员 PowerShell）：</p>
+    <ol>
+      <li><code>powershell -ExecutionPolicy Bypass -File .\AxcyOS-Setup.ps1 -DryRun</code> —— 看清单，确认无误。</li>
+      <li><code>powershell -ExecutionPolicy Bypass -File .\AxcyOS-Setup.ps1</code> —— 正式执行，自动建还原点并备份注册表。</li>
+      <li>重启，再把 <code>桌面原型.html</code> 当设计参照，按需配置 Dock / 顶栏 / 图标包。</li>
+    </ol>
+    <p class="note-inline">还原：日志目录里有 <code>*.reg</code> 备份与 <code>restore.md</code> 说明，逐条导入即可回退；系统还原点名为 <code>AxcyOS-BeforeSetup</code>。</p>
+  </section>
+
+  <!-- ===== 09 ===== -->
+  <section id="s9">
+    <div class="kicker">09 · Acceptance</div>
+    <h2>验收清单：30 项，一条不合格就不发版</h2>
+    <div class="card">
+      <p style="font-size:13px;color:var(--ink-3);margin-bottom:14px">打印出来逐项打勾。前三项是“能不能用”，中间是“好不好用”，最后是“敢不敢给别人用”。</p>
+      <ul class="checklist">
+        <li>冷启动到桌面 ≤ 25s（SSD，4 核）</li>
+        <li>空闲内存占用 ≤ 1.4GB</li>
+        <li>连续运行 72h 无内存泄漏、无自动重启</li>
+        <li>Win32 / MSI / 便携版软件正常安装运行</li>
+        <li>Office、Adobe、主流浏览器全部正常</li>
+        <li>一台主流 3A 游戏 + 一款反作弊网游可启动</li>
+        <li>Netflix / DRM 视频可播放（硬件解码正常）</li>
+        <li>打印、扫描、蓝牙耳机、U 盘全部即插即用</li>
+        <li>睡眠 / 休眠 / 唤醒 三次无异常</li>
+        <li>双屏扩展与复制模式正确</li>
+        <li>DPI 100% / 125% / 150% 界面不错位</li>
+        <li>输入法（微软拼音 + 第三方）切换无残留</li>
+        <li>Windows Update 可正常检查并安装安全补丁</li>
+        <li>补丁通道状态在“关于本机”可见</li>
+        <li>Defender 实时防护开启、可正常更新特征库</li>
+        <li>BitLocker / 设备加密可正常启用与恢复</li>
+        <li>遥测外连抓包为零（除更新域名）</li>
+        <li>无任何预装推广、无弹窗、无捆绑安装</li>
+        <li>启动项列表干净且可解释</li>
+        <li>Dock 崩溃后 3s 内自动重启，不卡桌面</li>
+        <li>菜单栏显示当前前台应用名正确</li>
+        <li>启动台打开/关闭动效不掉帧（≥50fps）</li>
+        <li>窗口拖动、缩放、贴边无撕裂</li>
+        <li>深色/浅色切换全局一致，无漏改</li>
+        <li>⌘ 键位映射不干扰游戏与远程桌面</li>
+        <li>通知中心可正常收纳系统通知</li>
+        <li>全新账户登录后体验与主账户一致</li>
+        <li>卸载脚本可完整回退到初始状态</li>
+        <li>整备日志完整、可导出、可对照还原</li>
+        <li>连续三次重装结果一致（幂等）</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===== 10 ===== -->
+  <section id="s10">
+    <div class="kicker">10 · Risk & Compliance</div>
+    <h2>风险与合规：先把不能做的事说清楚</h2>
+
+    <div class="callout danger">
+      <b>1. 授权与分发</b>
+      改造 Windows 镜像并<strong>对外分发</strong>，通常违反 Microsoft 软件许可条款；个人自用改造风险较低，但“做成一个可以发给别人装的 AxcyOS 安装包”属于再分发修改版系统，需要相应授权（如企业批量授权下的自建部署镜像）。公开发布时，建议只发布<strong>脚本 + 资源包 + 文档</strong>，由用户在自己的正版 Win10 上执行，而不是发布 ISO。
+    </div>
+    <div class="callout warn">
+      <b>2. 商标与视觉资产</b>
+      “AxcyOS”本身可用，但不得使用 Windows / Microsoft 商标作为产品名或暗示官方关联；不得打包 SF Pro、苹方、macOS 图标、macOS 壁纸、系统音效——这些均为 Apple 版权资产。视觉上“像 macOS”可以，复制其资产不行。用 Inter、思源黑体、OFL 图标集与自绘壁纸替代。
+    </div>
+    <div class="callout warn">
+      <b>3. 精简带来的兼容性塌方</b>
+      反作弊内核驱动（EAC/BE/Vanguard）、部分 DRM 播放器、企业 VPN、专业硬件驱动都依赖被“精简版”常砍的组件。本方案的保留清单已规避大部分，但每次改动仍需按验收清单第 4–9 项实测。
+    </div>
+    <div class="callout info">
+      <b>4. 系统寿命</b>
+      Win10 常规支持已于 2025 年 10 月终止，安全性完全取决于 ESU 与 LTSC 通道。建议搭配 LTSC 2021（至 2027.01）或企业级 ESU（至 2028.10）使用；后续可提供迁移到 Windows 11 内核的并行版本。
+    </div>
+    <div class="callout info">
+      <b>5. 数据与回滚</b>
+      整备脚本改动注册表与服务，务必先建还原点、导出备份、记录原值；企业批量部署前先在样板机验证一周。
+    </div>
+  </section>
+
+  <!-- ===== 11 ===== -->
+  <section id="s11">
+    <div class="kicker">11 · 后续方向</div>
+    <h2>后续可以做什么</h2>
+    <div class="road">
+      <div class="node"><h5>外壳美化</h5><p>图标包、壁纸、字体方案与工具拼装档外壳，贴近 macOS 的视觉与交互。</p></div>
+      <div class="node"><h5>自研 AxcyShell</h5><p>顶栏、Dock、启动台、窗口装饰、聚焦搜索，独立进程，可单独启动与崩溃恢复。</p></div>
+      <div class="node"><h5>Windows 11 并行版</h5><p>在保持整备与回滚工具链不变的前提下，评估迁移到 Windows 11 内核的并行版本。</p></div>
+    </div>
+  </section>
+
+  </main>
+</div>
+
+<footer class="footer">
+  AxcyOS 设计白皮书 · 2026.11 · 配套文件：AxcyOS-Setup.ps1、桌面原型.html
+</footer>
+
+</body>
+</html>

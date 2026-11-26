@@ -1,0 +1,26 @@
+# AxcyOS preinstalled app list  (20 options)
+# Format:  number | package id | English label | Chinese label | default
+#   default = d  -> removed by the "default" pick
+#   default = -  -> kept unless you pick it
+# Edit this file if you want a different set; the builder reads it as plain UTF-8.
+
+01|Microsoft.BingNews|News|新闻|d
+02|Microsoft.BingWeather|Weather|天气|d
+03|Microsoft.BingFinance|Money|财经|d
+04|Microsoft.BingSports|Sports|体育|d
+05|Microsoft.WindowsMaps|Maps|地图|d
+06|Microsoft.YourPhone|Phone Link|你的手机|d
+07|Microsoft.People|People|人脉|d
+08|microsoft.windowscommunicationsapps|Mail and Calendar|邮件和日历|d
+09|Microsoft.Office.OneNote|OneNote|OneNote|-
+10|Microsoft.MicrosoftStickyNotes|Sticky Notes|便笺|-
+11|Microsoft.SkypeApp|Skype|Skype|d
+12|Microsoft.ZuneMusic|Groove Music|Groove 音乐|d
+13|Microsoft.ZuneVideo|Movies and TV|电影和电视|d
+14|Microsoft.Microsoft3DViewer|3D Viewer|3D 查看器|d
+15|Microsoft.Print3D|Print 3D|打印 3D|d
+16|Microsoft.MixedReality.Portal|Mixed Reality Portal|混合现实门户|d
+17|Microsoft.MicrosoftSolitaireCollection|Solitaire Collection|纸牌|d
+18|Microsoft.WindowsFeedbackHub|Feedback Hub|反馈中心|d
+19|Microsoft.XboxGamingOverlay|Xbox Game Bar|Xbox Game Bar|-
+20|Microsoft.XboxApp|Xbox Console Companion|Xbox 控制台伴侣|-

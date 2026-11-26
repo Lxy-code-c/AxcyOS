@@ -1,0 +1,20 @@
+# build output
+AxcyOS.exe
+*.iso
+*.iso.sha256.txt
+out/
+build/
+uup/
+
+# runtime junk
+*.log
+*.tmp
+*.err
+pack.zip
+tools/aria2c.exe
+tools/7zr.exe
+tools/uup-converter-wimlib*.7z
+
+# windows
+Thumbs.db
+desktop.ini
