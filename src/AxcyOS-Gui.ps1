@@ -429,6 +429,15 @@ function Set-Busy {
     }
 }
 
+# Quote a value for the child powershell command line: strip CR/LF, escape
+# backslashes and double quotes, then wrap in double quotes. Prevents a value
+# containing a quote from breaking out of its argument (argument injection).
+function Quote-Arg([string]$v) {
+    $clean = "$v" -replace '[\r\n]', ''
+    $clean = $clean.Replace('\', '\\').Replace('"', '\"')
+    return '"' + $clean + '"'
+}
+
 function Start-Job2 {
     param([string]$Script, [string]$ArgLine, [string]$Kind)
     $tag = [guid]::NewGuid().ToString("N")
@@ -506,7 +515,7 @@ $btnBrowse.add_Click({
         Write-Log ((T "log.picked" "Selected:") + " " + $dlg.FileName)
         Set-Busy $true (T "log.copy" "Copying the ISO into the library...")
         try {
-            Start-Job2 -Script (Join-Path $script:Root "AxcyOS-Get.ps1") -ArgLine ("-FromFile `"$($dlg.FileName)`"") -Kind "copy"
+            Start-Job2 -Script (Join-Path $script:Root "AxcyOS-Get.ps1") -ArgLine ("-FromFile " + (Quote-Arg $dlg.FileName)) -Kind "copy"
         } catch {
             Set-Busy $false
             Write-Log ("! " + $_.Exception.Message)
@@ -532,9 +541,9 @@ $btnUup.add_Click({
         2 { $arch = "x86" }
         3 { $arch = "arm64" }
     }
-    $argLine = ("-UupGo -Uup `"{0}`" -UupLang `"{1}`" -UupEd `"{2}`"" -f $kw, $lang, $ed)
-    if ($ex -ne "") { $argLine = $argLine + (" -UupExclude `"{0}`"" -f $ex) }
-    if ($arch -ne "") { $argLine = $argLine + (" -UupArch `"{0}`"" -f $arch) }
+    $argLine = ("-UupGo -Uup {0} -UupLang {1} -UupEd {2}" -f (Quote-Arg $kw), (Quote-Arg $lang), (Quote-Arg $ed))
+    if ($ex -ne "") { $argLine = $argLine + (" -UupExclude " + (Quote-Arg $ex)) }
+    if ($arch -ne "") { $argLine = $argLine + (" -UupArch " + (Quote-Arg $arch)) }
     Set-Busy $true (T "log.uup" "UUP: resolving builds, then downloading and converting. 20-60 min.")
     try {
         Start-Job2 -Script (Join-Path $script:Root "AxcyOS-Get.ps1") -ArgLine $argLine -Kind "uup"
@@ -561,20 +570,20 @@ $btnBuild.add_Click({
     if ($rdoFile.Checked) {
         $all = ($script:LibFiles.Count -gt 1) -and ($cboIso.SelectedIndex -eq ($cboIso.Items.Count - 1))
         if ($all) {
-            $quoted = (@($script:LibFiles | ForEach-Object { '"' + $_.FullName + '"' }) -join ",")
+            $quoted = (@($script:LibFiles | ForEach-Object { Quote-Arg $_.FullName }) -join ",")
             Write-Log ((T "log.buildsrc" "Source ISOs:") + " " + $script:LibFiles.Count)
         } else {
             $sel = 0
             if ($cboIso.SelectedIndex -gt 0) { $sel = $cboIso.SelectedIndex - 1 }
             $one = $script:LibFiles[$sel]
             if (-not $one) { $one = $script:LibFiles[0] }
-            $quoted = ('"' + $one.FullName + '"')
+            $quoted = Quote-Arg $one.FullName
             Write-Log ((T "log.buildsrc" "Source ISO:") + " " + $one.FullName)
         }
         $isoArgs = "-Iso " + $quoted
     } else {
         $one = $script:LibFiles[0]
-        $isoArgs = ('-Iso "' + $one.FullName + '"')
+        $isoArgs = ('-Iso ' + (Quote-Arg $one.FullName))
         Write-Log ((T "log.buildsrc" "Source ISO:") + " " + $one.FullName)
     }
 
