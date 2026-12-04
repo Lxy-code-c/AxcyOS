@@ -44,6 +44,14 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $Script:Stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $Script:LogFile = $null
 $Script:Oscdimg = $null
+$Script:Version = "1.1.0"
+$verFile = Join-Path (Split-Path $PSScriptRoot -Parent) "VERSION"
+if (Test-Path -LiteralPath $verFile) {
+    try {
+        $vt = ((Get-Content -LiteralPath $verFile -Raw) -replace "\s", "")
+        if ($vt -match "^\d+(\.\d+)*$") { $Script:Version = $vt }
+    } catch { }
+}
 
 function Say {
     param([string]$Text, [string]$Kind = "info")
@@ -173,6 +181,45 @@ function ConvertTo-SafeName {
     if ($s -match "^(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$") { $s = $s + "_iso" }
     if ($s.Length -gt 60) { $s = $s.Substring(0, 60) }
     return $s
+}
+
+function Get-ShortPath {
+    # 8.3 form of a path. oscdimg's -bootdata values are quote-delimited inside
+    # one command-line token; a space there breaks the token, a short path
+    # cannot contain one. Falls back to the original path (NTFS without 8.3 is
+    # fine as long as the path has no spaces).
+    param([string]$Path)
+    if (-not $Path) { return $Path }
+    try {
+        $fso = New-Object -ComObject Scripting.FileSystemObject
+        try { $f = $fso.GetFile($Path) } catch { $f = $fso.GetFolder($Path) }
+        $sp = "$($f.ShortPath)"
+        if ($sp -and $sp.Length -gt 0) { return $sp }
+    } catch { }
+    return $Path
+}
+
+function Test-MicrosoftSigned {
+    # Anything we download and then execute has to carry a valid Microsoft
+    # signature; otherwise a hijacked mirror could hand us an arbitrary exe.
+    param([string]$Path, [string]$What = "installer")
+    try {
+        $sig = Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction Stop
+        if ("$($sig.Status)" -ne "Valid") {
+            Say ("  [X] " + $What + ": signature status is " + $sig.Status + ".") "err"
+            return $false
+        }
+        $subj = "$($sig.SignerCertificate.Subject)"
+        if ($subj -notmatch "O=Microsoft Corporation") {
+            Say ("  [X] " + $What + ": signed by an unexpected publisher: " + $subj) "err"
+            return $false
+        }
+        Say ("  " + $What + ": signature verified (Microsoft Corporation).") "ok"
+        return $true
+    } catch {
+        Say ("  [X] " + $What + ": signature could not be checked - " + $_.Exception.Message) "err"
+        return $false
+    }
 }
 
 function Get-AppCatalog {
@@ -310,9 +357,19 @@ function Get-OscdimgReady {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         Invoke-WebRequest -Uri $adkUrl -OutFile $adkExe -UseBasicParsing -TimeoutSec 300
+        $adkLen = (Get-Item -LiteralPath $adkExe).Length
+        if ($adkLen -lt 1MB) { throw ("the download looks truncated (" + $adkLen + " bytes).") }
+        $adkHash = (Get-FileHash -LiteralPath $adkExe -Algorithm SHA256).Hash
+        Say ("  adksetup.exe  " + $adkHash) "gray"
+        if (-not (Test-MicrosoftSigned -Path $adkExe -What "adksetup.exe")) {
+            Remove-Item -LiteralPath $adkExe -Force -ErrorAction SilentlyContinue
+            Say "  Refusing to run an unsigned installer. Install the ADK by hand instead." "err"
+            return $null
+        }
         Say "  Installing Deployment Tools silently ..." "info"
         Start-Process -FilePath $adkExe -ArgumentList "/quiet /norestart /ceip off /features OptionId.DeploymentTools" -Wait
     } catch { Say ("  Automatic install failed: " + $_.Exception.Message) "warn" }
+    finally { Remove-Item -LiteralPath $adkExe -Force -ErrorAction SilentlyContinue }
     return (Find-Oscdimg)
 }
 
@@ -611,13 +668,18 @@ function Invoke-BuildOne {
     }
 
     if ((Test-Path -LiteralPath $etfsboot) -and (Test-Path -LiteralPath $efisys)) {
-        $bootData = '-bootdata:2#p0,e,b"' + $etfsboot + '"#p1,e,b"' + $efisys + '"' 
+        # short paths keep a space out of the quote-delimited -bootdata token
+        $biosBoot = Get-ShortPath $etfsboot
+        $uefiBoot = Get-ShortPath $efisys
+        $bootData = '-bootdata:2#p0,e,b"' + $biosBoot + '"#p1,e,b"' + $uefiBoot + '"'
         Say "  Boot: BIOS + UEFI" "gray"
     } elseif (Test-Path -LiteralPath $efisys) {
-        $bootData = '-bootdata:1#p0,e,b"' + $efisys + '"' 
+        $uefiBoot = Get-ShortPath $efisys
+        $bootData = '-bootdata:1#p0,e,b"' + $uefiBoot + '"'
         Say "  Boot: UEFI only" "warn"
     } else {
-        $bootData = '-bootdata:1#p0,e,b"' + $etfsboot + '"' 
+        $biosBoot = Get-ShortPath $etfsboot
+        $bootData = '-bootdata:1#p0,e,b"' + $biosBoot + '"'
         Say "  Boot: BIOS only" "warn"
     }
 
@@ -657,6 +719,7 @@ Write-Host ""
 Write-Host "  +------------------------------------------------------------+" -ForegroundColor Cyan
 Write-Host "  |   A x c y O S   -   I S O   B u i l d e r                  |" -ForegroundColor Cyan
 Write-Host "  |   Win7 / Win8 / Win10 / Win11 ISO   ->   AxcyOS ISO        |" -ForegroundColor Cyan
+Write-Host ("  |   v" + $Script:Version.PadRight(55) + "|") -ForegroundColor DarkCyan
 Write-Host "  +------------------------------------------------------------+" -ForegroundColor Cyan
 Write-Host ""
 
@@ -817,6 +880,13 @@ if (-not $oscdimgPath) {
 }
 $Script:Oscdimg = $oscdimgPath
 Say ("  oscdimg: " + $oscdimgPath) "ok"
+# advisory only: a home-made oscdimg still works, but it should not be trusted
+try {
+    $osig = Get-AuthenticodeSignature -LiteralPath $oscdimgPath -ErrorAction Stop
+    if ("$($osig.Status)" -ne "Valid") {
+        Say ("  Note: oscdimg.exe signature is " + $osig.Status + " (unsigned or modified build).") "warn"
+    }
+} catch { }
 
 $results = @()
 $failed  = @()
@@ -838,6 +908,17 @@ foreach ($one in $validIso) {
     } else {
         if (Test-Path "E:\") { $outPath = Join-Path "E:\AxcyOS" ($base + "-AxcyOS.iso") }
         else { $outPath = Join-Path (Join-Path $env:PUBLIC "AxcyOS") ($base + "-AxcyOS.iso") }
+    }
+
+    # never let the output collide with the input or land inside the work tree
+    if ($outPath -notmatch "(?i)\.iso$") { $outPath = $outPath + ".iso" }
+    try { $outFull = [IO.Path]::GetFullPath($outPath) } catch { $outFull = $outPath }
+    if ($outFull -eq $one) {
+        throw "The output path is the source ISO itself; pick another -Out."
+    }
+    try { $workFull = [IO.Path]::GetFullPath($Work).TrimEnd("\") + "\" } catch { $workFull = "" }
+    if ($workFull -ne "" -and $outFull.StartsWith($workFull, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "The output ISO cannot live inside the work folder; pick another -Out."
     }
 
     Write-Host ""

@@ -122,8 +122,18 @@ function Save-UupPack {
     param([string]$Uuid, [string]$Lang, [string]$Edition, [string]$OutFile)
     $url = "https://uupdump.net/get.php?id=" + $Uuid + "&pack=" + $Lang + "&edition=" + $Edition
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
-    Invoke-WebRequest -Uri $url -Method Post -Body @{ autodl = "2"; updates = "1" } -OutFile $OutFile -UseBasicParsing -TimeoutSec 150
-    if (-not (Test-Path -LiteralPath $OutFile)) { throw "The download pack was not saved." }
+    $lastErr = ""
+    for ($try = 1; $try -le 2; $try++) {
+        try {
+            if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue }
+            Invoke-WebRequest -Uri $url -Method Post -Body @{ autodl = "2"; updates = "1" } -OutFile $OutFile -UseBasicParsing -TimeoutSec 150
+            break
+        } catch {
+            $lastErr = $_.Exception.Message
+            if ($try -lt 2) { Say ("  Pack download hiccup (" + $lastErr + "); retrying once ...") "warn"; Start-Sleep -Seconds 4 }
+        }
+    }
+    if (-not (Test-Path -LiteralPath $OutFile)) { throw ("The download pack could not be fetched: " + $lastErr) }
     $fi = Get-Item -LiteralPath $OutFile
     if ($fi.Length -lt 2) { throw "The download pack is too small to be a zip (refused by uupdump.net?). Try another edition or language." }
     $fs = [IO.File]::OpenRead($OutFile)
@@ -134,6 +144,13 @@ function Save-UupPack {
     if ($buf[0] -ne 0x50 -or $buf[1] -ne 0x4B) {
         throw "uupdump.net refused this selection (the answer was not a zip). Try another edition or language."
     }
+    # uupdump publishes no hash for the pack, so at least print what we got:
+    # a rerun with the same inputs should show the same fingerprint.
+    try {
+        $packHash = (Get-FileHash -LiteralPath $OutFile -Algorithm SHA256).Hash
+        Say ("  pack.zip  " + [math]::Round($fi.Length / 1MB, 1) + " MB  SHA-256 " + $packHash) "gray"
+        Set-Content -LiteralPath ($OutFile + ".sha256.txt") -Value ("{0} *{1}" -f $packHash, [IO.Path]::GetFileName($OutFile)) -Encoding ASCII
+    } catch { }
 }
 
 function Expand-UupPack {
@@ -353,6 +370,7 @@ function Start-UupFlow {
     $cmd = Join-Path $dir "uup_download_windows.cmd"
     if (-not (Test-Path -LiteralPath $cmd)) { Say "  [X] The pack has no uup_download_windows.cmd." "err"; return $null }
     Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath ($zipPath + ".sha256.txt") -Force -ErrorAction SilentlyContinue
 
     Say ""
     Say "  Starting download + conversion. A second console opens (UAC)." "info"

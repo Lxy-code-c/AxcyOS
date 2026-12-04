@@ -16,9 +16,19 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 try { [System.Windows.Forms.Application]::EnableVisualStyles() } catch { }
 
+# High-DPI: without this the whole window is bitmap-stretched and looks blurry
+# on 125% / 150% displays. Best effort: the newer API if present, the old one
+# otherwise, and silence on systems that have neither.
+try {
+    Add-Type -Namespace AxcyNat -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' -ErrorAction Stop
+    [void][AxcyNat.Dpi]::SetProcessDPIAware()
+} catch { }
+
 $script:Root    = $PSScriptRoot
 $script:Repo    = Split-Path $script:Root -Parent
 $script:DataDir = Join-Path $script:Repo "data"
+$script:Ver     = "1.1.0"
+$script:Started = Get-Date
 $script:Proc    = $null
 $script:Job     = ""
 $script:Busy    = $false
@@ -52,6 +62,15 @@ function T {
     return $Fallback
 }
 
+# version comes from the VERSION file so the window never claims a stale number
+$verFile = Join-Path $script:Repo "VERSION"
+if (Test-Path -LiteralPath $verFile) {
+    try {
+        $vt = ((Get-Content -LiteralPath $verFile -Raw) -replace "\s", "")
+        if ($vt -match "^\d+(\.\d+)*$") { $script:Ver = $vt }
+    } catch { }
+}
+
 function Test-Admin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $pr = New-Object Security.Principal.WindowsPrincipal($id)
@@ -81,7 +100,7 @@ function Get-LibraryDir {
 # window
 # ============================================================
 $form = New-Object System.Windows.Forms.Form
-$form.Text = (T "app.title" "AxcyOS")
+$form.Text = (T "app.title" "AxcyOS") + "  v" + $script:Ver
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $winH = 800
 if ($wa.Height -gt 0 -and ($wa.Height - 30) -lt $winH) { $winH = $wa.Height - 30 }
@@ -109,13 +128,23 @@ $sub.AutoSize = $true
 $sub.Location = New-Object System.Drawing.Point(18, 44)
 $form.Controls.Add($sub)
 
+# one hairline under the header: the only "chrome" the flat dark look needs
+$divider = New-Object System.Windows.Forms.Panel
+$divider.Location = New-Object System.Drawing.Point(16, 64)
+$divider.Size = New-Object System.Drawing.Size(900, 1)
+$divider.BackColor = [System.Drawing.Color]::FromArgb(60, 64, 67)
+$form.Controls.Add($divider)
+
 function New-Group {
     param([string]$Text, [int]$X, [int]$Y, [int]$W, [int]$H)
     $g = New-Object System.Windows.Forms.GroupBox
     $g.Text = $Text
     $g.Location = New-Object System.Drawing.Point($X, $Y)
     $g.Size = New-Object System.Drawing.Size($W, $H)
-    $g.ForeColor = [System.Drawing.Color]::FromArgb(154, 160, 166)
+    # a slightly lighter card on the dark canvas: flat, no bevel, no gradients
+    $g.BackColor = [System.Drawing.Color]::FromArgb(40, 41, 45)
+    $g.ForeColor = [System.Drawing.Color]::FromArgb(180, 186, 192)
+    $g.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 9)
     return $g
 }
 
@@ -149,6 +178,10 @@ function New-Button {
     $b.FlatStyle = "Flat"
     $b.BackColor = [System.Drawing.Color]::FromArgb(60, 64, 67)
     $b.ForeColor = [System.Drawing.Color]::FromArgb(232, 234, 237)
+    $b.FlatAppearance.BorderSize = 0
+    $b.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(74, 79, 83)
+    $b.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(50, 54, 57)
+    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
     return $b
 }
 
@@ -282,23 +315,49 @@ $g2.Controls.Add($btnDef)
 $btnNone = New-Button (T "btn.none" "None") 650 140 100 26
 $g2.Controls.Add($btnNone)
 
+# counts are read from the catalog, so editing data\AxcyOS-Apps.txt keeps the
+# button labels honest
+$defCount = @($script:AppRows | Where-Object { $_.Dflt }).Count
+if ($script:AppRows.Count -gt 0) {
+    $btnAll.Text = (T "btn.all" "All") + " " + $script:AppRows.Count
+    $btnDef.Text = (T "btn.def" "Default") + " " + $defCount
+}
+
 # ---------- 3. build ----------
 $g3 = New-Group (T "g3" "3 - Build the AxcyOS ISO") 16 504 900 86
 $form.Controls.Add($g3)
 
+$script:OutDir = if (Test-Path "E:\") { "E:\AxcyOS" } else { Join-Path $env:PUBLIC "AxcyOS" }
+
 $btnBuild = New-Object System.Windows.Forms.Button
-$btnBuild.Text = (T "btn.build" "Build  ->  E:\AxcyOS\<name>-AxcyOS.iso")
+$btnBuild.Text = (T "btn.build" "Build  ->") + "  <name>-AxcyOS.iso"
 $btnBuild.Location = New-Object System.Drawing.Point(14, 24)
-$btnBuild.Size = New-Object System.Drawing.Size(600, 44)
+$btnBuild.Size = New-Object System.Drawing.Size(520, 44)
 $btnBuild.BackColor = [System.Drawing.Color]::FromArgb(129, 201, 149)
 $btnBuild.ForeColor = [System.Drawing.Color]::FromArgb(32, 33, 36)
 $btnBuild.FlatStyle = "Flat"
+$btnBuild.FlatAppearance.BorderSize = 0
+$btnBuild.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(150, 215, 168)
+$btnBuild.Cursor = [System.Windows.Forms.Cursors]::Hand
 $g3.Controls.Add($btnBuild)
 
-$btnOpen = New-Button (T "btn.open" "Open output folder") 628 24 254 26
+$btnStop = New-Object System.Windows.Forms.Button
+$btnStop.Text = (T "btn.stop" "Stop")
+$btnStop.Location = New-Object System.Drawing.Point(544, 24)
+$btnStop.Size = New-Object System.Drawing.Size(140, 44)
+$btnStop.BackColor = [System.Drawing.Color]::FromArgb(95, 63, 66)
+$btnStop.ForeColor = [System.Drawing.Color]::FromArgb(242, 196, 196)
+$btnStop.FlatStyle = "Flat"
+$btnStop.FlatAppearance.BorderSize = 0
+$btnStop.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(124, 82, 86)
+$btnStop.Cursor = [System.Windows.Forms.Cursors]::Hand
+$btnStop.Enabled = $false
+$g3.Controls.Add($btnStop)
+
+$btnOpen = New-Button (T "btn.open" "Open output folder") 694 24 190 26
 $g3.Controls.Add($btnOpen)
 
-$lblPath = New-Label (T "build.hint" "Source ISO is picked automatically from the library; output next to it.") 628 52 254 30
+$lblPath = New-Label ((T "build.hint" "Output") + " " + $script:OutDir) 694 54 190 30
 $g3.Controls.Add($lblPath)
 
 # ---------- log ----------
@@ -317,6 +376,12 @@ $form.Controls.Add($txtLog)
 
 function Write-Log {
     param([string]$Line)
+    # A 20-60 minute UUP run can print tens of thousands of lines; cap the
+    # buffer so the window does not slow down or run out of memory.
+    if ($txtLog.Lines.Length -gt 4000) {
+        $keep = $txtLog.Lines[($txtLog.Lines.Length - 2500)..($txtLog.Lines.Length - 1)]
+        $txtLog.Text = (($keep -join "`r`n") + "`r`n")
+    }
     $txtLog.AppendText($Line + "`r`n")
     $txtLog.SelectionStart = $txtLog.TextLength
     $txtLog.ScrollToCaret()
@@ -362,7 +427,8 @@ function Sync-UiState {
     $btnDef.Enabled = -not $busy
     $btnNone.Enabled = -not $busy
     $btnBuild.Enabled = -not $busy
-    $btnOpen.Enabled = -not $busy
+    $btnOpen.Enabled = $true
+    $btnStop.Enabled = [bool]$busy
 }
 
 # ============================================================
@@ -420,22 +486,45 @@ function Set-Busy {
     $script:Busy = $On
     Sync-UiState
     if ($On) {
+        $script:Started = Get-Date
         $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
-        $form.Text = (T "app.busy" "AxcyOS  -  working, please wait")
+        $form.Text = (T "app.busy" "AxcyOS  -  working, please wait") + "  v" + $script:Ver
         if ($Text -ne "") { Write-Log $Text }
     } else {
         $form.Cursor = [System.Windows.Forms.Cursors]::Default
-        $form.Text = (T "app.title" "AxcyOS")
+        $form.Text = (T "app.title" "AxcyOS") + "  v" + $script:Ver
     }
 }
 
-# Quote a value for the child powershell command line: strip CR/LF, escape
-# backslashes and double quotes, then wrap in double quotes. Prevents a value
-# containing a quote from breaking out of its argument (argument injection).
+# Quote a value for the child powershell command line, following the same rules
+# CommandLineToArgvW uses when it parses the line back:
+#   - CR/LF dropped (a newline would end the argument outright)
+#   - no space and no quote -> pass through untouched
+#   - backslashes are doubled only when they sit right before a quote (or before
+#     the closing quote), which is what keeps "E:\a b\" and UNC paths intact
+#   - a literal quote becomes \" (plus doubled preceding backslashes)
+# This still stops a value from breaking out of its own argument.
 function Quote-Arg([string]$v) {
-    $clean = "$v" -replace '[\r\n]', ''
-    $clean = $clean.Replace('\', '\\').Replace('"', '\"')
-    return '"' + $clean + '"'
+    $s = "$v" -replace '[\r\n]', ''
+    if ($s -eq "") { return '""' }
+    if ($s -notmatch '[\s"]') { return $s }
+    $sb = New-Object Text.StringBuilder
+    [void]$sb.Append('"')
+    $bs = 0
+    foreach ($ch in $s.ToCharArray()) {
+        if ($ch -eq '\') { $bs++; continue }
+        if ($ch -eq '"') {
+            [void]$sb.Append('\' * (2 * $bs + 1))
+            [void]$sb.Append('"')
+            $bs = 0
+            continue
+        }
+        if ($bs -gt 0) { [void]$sb.Append('\' * $bs); $bs = 0 }
+        [void]$sb.Append($ch)
+    }
+    if ($bs -gt 0) { [void]$sb.Append('\' * (2 * $bs)) }
+    [void]$sb.Append('"')
+    return $sb.ToString()
 }
 
 function Start-Job2 {
@@ -458,9 +547,16 @@ function Start-Job2 {
 $timer.add_Tick({
     Read-Stream $script:OutPath $script:StOut ""
     Read-Stream $script:ErrPath $script:StErr "! "
+    if (-not $script:Proc) { $timer.Stop(); return }
     $exited = $false
     try { $exited = $script:Proc.HasExited } catch { $exited = $true }
-    if (-not $exited) { return }
+    if (-not $exited) {
+        # elapsed time in the title bar: the only progress signal a black-box
+        # UUP run can honestly give
+        $mins = [int]((Get-Date) - $script:Started).TotalMinutes
+        $form.Text = (T "app.busy" "working") + "  " + $mins + " min  |  v" + $script:Ver
+        return
+    }
 
     $timer.Stop()
     Read-Stream $script:OutPath $script:StOut ""
@@ -506,6 +602,7 @@ $cboFam.add_SelectedIndexChanged({ Sync-UiState })
 $btnRefresh.add_Click({ Load-Library; Write-Log ((T "log.lib" "Library refreshed:") + " " + $script:LibFiles.Count + " ISO(s).") })
 
 $btnBrowse.add_Click({
+    if ($script:Busy) { return }
     $dlg = New-Object System.Windows.Forms.OpenFileDialog
     $dlg.Title = (T "dlg.pick" "Pick a Windows ISO")
     $dlg.Filter = "ISO image (*.iso)|*.iso|All files (*.*)|*.*"
@@ -525,6 +622,7 @@ $btnBrowse.add_Click({
 
 
 $btnUup.add_Click({
+    if ($script:Busy) { return }
     $kw = ""
     $ex = ""
     switch ($cboFam.SelectedIndex) {
@@ -554,6 +652,7 @@ $btnUup.add_Click({
 })
 
 $btnBuild.add_Click({
+    if ($script:Busy) { return }
     $pick = @()
     for ($i = 0; $i -lt $clb.Items.Count; $i++) {
         if ($clb.GetItemChecked($i)) { $pick += $script:AppRows[$i].No }
@@ -599,8 +698,26 @@ $btnBuild.add_Click({
 })
 
 $btnOpen.add_Click({
-    $out = if (Test-Path "E:\") { "E:\AxcyOS" } else { Join-Path $env:PUBLIC "AxcyOS" }
-    if (Test-Path -LiteralPath $out) { Start-Process -FilePath "explorer.exe" -ArgumentList "`"$out`"" } else { Write-Log (T "msg.noout" "The output folder does not exist yet.") }
+    $out = $script:OutDir
+    if (Test-Path -LiteralPath $out) { Start-Process -FilePath "explorer.exe" -ArgumentList "`"$out`"" }
+    else { Write-Log (T "msg.noout" "The output folder does not exist yet.") }
+})
+
+# Stop: kills the whole child tree (powershell -> cmd -> aria2/7z/dism ...),
+# otherwise only the wrapper dies and the download keeps running unnoticed.
+$btnStop.add_Click({
+    if (-not $script:Busy) { return }
+    $childPid = $null
+    try { if ($script:Proc) { $childPid = $script:Proc.Id } } catch { $childPid = $null }
+    if (-not $childPid) { Write-Log (T "log.nothing" "Nothing is running."); return }
+    Write-Log ((T "log.stop" "Stopping the job ...") + "  pid " + $childPid)
+    try {
+        Start-Process -FilePath "taskkill.exe" -ArgumentList @("/PID", "$childPid", "/T", "/F") `
+            -WindowStyle Hidden -Wait -ErrorAction Stop | Out-Null
+    } catch {
+        Write-Log ("! " + $_.Exception.Message)
+        try { Stop-Process -Id $childPid -Force -ErrorAction SilentlyContinue } catch { }
+    }
 })
 
 $form.add_FormClosing({

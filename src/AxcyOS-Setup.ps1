@@ -384,7 +384,8 @@ if (-not $DryRun) {
         @{ p = "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient"; f = "hk16-llmnr" },
         @{ p = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer"; f = "hk17-smartscreen" },
         @{ p = "HKCU:\Control Panel\Desktop"; f = "hk18-desktop" },
-        @{ p = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Search"; f = "hk19-searchbox" }
+        @{ p = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Search"; f = "hk19-searchbox" },
+        @{ p = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting"; f = "hk20-wer" }
     )
     foreach ($k in $regKeys) { Backup-RegKey $k.p $k.f }
 }
@@ -568,6 +569,7 @@ Set-Reg "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Privacy" "TailoredExper
 Set-Reg "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" "SubscribedContent-338388Enabled" 0
 Set-Reg "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" "SubscribedContent-338389Enabled" 0
 Set-Reg "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" "SystemPaneSuggestionsEnabled" 0
+Set-Reg "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" "SubscribedContent-338393Enabled" 0
 Set-Reg "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" "SilentInstalledAppsEnabled" 0
 Set-Reg "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" "SoftLandingEnabled" 0
 Set-Reg "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" "DisableWindowsConsumerFeatures" 1
@@ -584,6 +586,9 @@ Set-Reg "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" "AllowCrossDeviceClip
 # 反馈频率
 Set-Reg "HKLM:\SOFTWARE\Policies\Microsoft\Siuf\Rules" "NumberOfSIUFInPeriod" 0
 Set-Reg "HKLM:\SOFTWARE\Policies\Microsoft\Siuf\Rules" "PeriodInNanoSeconds" 0
+
+# 错误报告弹窗（纯骚扰，不影响诊断日志）
+Set-Reg "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting" "Disabled" 1
 
 # 搜索与 Cortana
 Set-Reg "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search" "AllowCortana" 0
