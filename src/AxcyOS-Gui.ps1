@@ -24,6 +24,247 @@ try {
     [void][AxcyNat.Dpi]::SetProcessDPIAware()
 } catch { }
 
+# ============================================================
+# modern control set (rounded cards / flat buttons / flat radios)
+# ============================================================
+$uiSource = @'
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Windows.Forms;
+
+namespace AxcyUI
+{
+    // Shared palette: one place to change the look.
+    public static class Tok
+    {
+        public static readonly Color Canvas   = Color.FromArgb(22, 23, 26);
+        public static readonly Color Card     = Color.FromArgb(30, 32, 36);
+        public static readonly Color CardEdge = Color.FromArgb(45, 48, 54);
+        public static readonly Color Text     = Color.FromArgb(232, 234, 237);
+        public static readonly Color Muted    = Color.FromArgb(154, 160, 166);
+        public static readonly Color Accent   = Color.FromArgb(138, 180, 248);
+        public static readonly Color Good     = Color.FromArgb(129, 201, 149);
+        public static readonly Color Danger   = Color.FromArgb(242, 138, 138);
+        public static readonly Color Field    = Color.FromArgb(37, 39, 44);
+    }
+
+    internal static class Gfx
+    {
+        public static GraphicsPath Round(Rectangle r, int radius)
+        {
+            var p = new GraphicsPath();
+            int d = Math.Max(1, radius * 2);
+            if (d > r.Width) d = r.Width;
+            if (d > r.Height) d = r.Height;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        public static Color Mix(Color a, Color b, double t)
+        {
+            return Color.FromArgb(
+                (int)(a.A + (b.A - a.A) * t),
+                (int)(a.R + (b.R - a.R) * t),
+                (int)(a.G + (b.G - a.G) * t),
+                (int)(a.B + (b.B - a.B) * t));
+        }
+    }
+
+    // A rounded card with a small title, children live inside .Body.
+    public class Card : Panel
+    {
+        public Panel Body;
+        public string Title = "";
+        public int Radius = 12;
+
+        public Card()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            BackColor = Tok.Card;
+            Body = new Panel();
+            Body.BackColor = Tok.Card;
+            Body.Location = new Point(0, 38);
+            Controls.Add(Body);
+            UpdateRegion();
+        }
+
+        void UpdateRegion()
+        {
+            if (Width <= 0 || Height <= 0) return;
+            using (var path = Gfx.Round(new Rectangle(0, 0, Width, Height), Radius))
+                Region = new Region(path);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (Body != null) Body.Size = new Size(Width, Math.Max(0, Height - 38));
+            UpdateRegion();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            var r = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (var path = Gfx.Round(r, Radius))
+            using (var pen = new Pen(Tok.CardEdge))
+                g.DrawPath(pen, path);
+            if (!string.IsNullOrEmpty(Title))
+            {
+                using (var f = new Font("Segoe UI Semibold", 9.5f))
+                using (var b = new SolidBrush(Tok.Accent))
+                    g.DrawString(Title, f, b, 18, 12);
+            }
+        }
+    }
+
+    // Rounded container, no title (used for the log well).
+    public class Well : Panel
+    {
+        public int Radius = 12;
+
+        public Well()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            BackColor = Tok.Field;
+            UpdateRegion();
+        }
+
+        void UpdateRegion()
+        {
+            if (Width <= 0 || Height <= 0) return;
+            using (var path = Gfx.Round(new Rectangle(0, 0, Width, Height), Radius))
+                Region = new Region(path);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            UpdateRegion();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var r = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (var path = Gfx.Round(r, Radius))
+            using (var pen = new Pen(Tok.CardEdge))
+                g.DrawPath(pen, path);
+        }
+    }
+
+    // Flat button with rounded corners, real hover/press/disabled states.
+    public class RoundButton : Button
+    {
+        public int Radius = 9;
+        bool hover, down;
+
+        public RoundButton()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            BackColor = Tok.Field;
+            ForeColor = Tok.Text;
+            Cursor = Cursors.Hand;
+            Font = new Font("Segoe UI", 9f);
+            UseVisualStyleBackColor = false;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; down = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { down = true; Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+            Color baseColor = Enabled ? BackColor : Gfx.Mix(BackColor, Tok.Canvas, 0.55);
+            if (Enabled)
+            {
+                if (down) baseColor = Gfx.Mix(baseColor, Color.Black, 0.18);
+                else if (hover) baseColor = Gfx.Mix(baseColor, Color.White, 0.10);
+            }
+
+            var r = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (var path = Gfx.Round(r, Radius))
+            {
+                using (var b = new SolidBrush(baseColor)) g.FillPath(b, path);
+                using (var pen = new Pen(Gfx.Mix(baseColor, Color.White, 0.14))) g.DrawPath(pen, path);
+            }
+
+            Color fg = Enabled ? ForeColor : Tok.Muted;
+            TextRenderer.DrawText(g, Text, Font, r, fg,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+            if (Focused && ShowFocusCues)
+            {
+                var inner = new Rectangle(3, 3, Width - 7, Height - 7);
+                using (var path = Gfx.Round(inner, Math.Max(2, Radius - 3)))
+                using (var pen = new Pen(Gfx.Mix(fg, baseColor, 0.55)) { DashStyle = DashStyle.Dot })
+                    g.DrawPath(pen, path);
+            }
+        }
+    }
+
+    // Radio button drawn flat: 16px ring, accent dot when checked.
+    public class FlatRadio : RadioButton
+    {
+        bool hover;
+
+        public FlatRadio()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer, true);
+            ForeColor = Tok.Text;
+            Font = new Font("Segoe UI", 9f);
+            Cursor = Cursors.Hand;
+            AutoSize = false;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+            var ring = new Rectangle(0, (Height - 16) / 2, 16, 16);
+            var col = Checked ? Tok.Accent : (hover ? Gfx.Mix(Tok.Muted, Tok.Text, 0.4) : Tok.Muted);
+            using (var pen = new Pen(col, 1.6f)) g.DrawEllipse(pen, ring);
+            if (Checked)
+            {
+                using (var b = new SolidBrush(Tok.Accent))
+                    g.FillEllipse(b, new Rectangle(ring.X + 4, ring.Y + 4, 8, 8));
+            }
+            var textRect = new Rectangle(24, 0, Math.Max(0, Width - 24), Height);
+            TextRenderer.DrawText(g, Text, Font, textRect, Tok.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+    }
+}
+'@
+Add-Type -TypeDefinition $uiSource -ReferencedAssemblies System.Windows.Forms, System.Drawing -ErrorAction Stop
+
 $script:Root    = $PSScriptRoot
 $script:Repo    = Split-Path $script:Root -Parent
 $script:DataDir = Join-Path $script:Repo "data"
@@ -102,50 +343,47 @@ function Get-LibraryDir {
 $form = New-Object System.Windows.Forms.Form
 $form.Text = (T "app.title" "AxcyOS") + "  v" + $script:Ver
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$winH = 800
-if ($wa.Height -gt 0 -and ($wa.Height - 30) -lt $winH) { $winH = $wa.Height - 30 }
-if ($winH -lt 640) { $winH = 640 }
+$winH = 900
+if ($wa.Height -gt 0 -and ($wa.Height - 40) -lt $winH) { $winH = $wa.Height - 40 }
+if ($winH -lt 720) { $winH = 720 }
 $form.Size = New-Object System.Drawing.Size(940, $winH)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedSingle"
 $form.MaximizeBox = $false
-$form.BackColor = [System.Drawing.Color]::FromArgb(32, 33, 36)
+$form.BackColor = [System.Drawing.Color]::FromArgb(22, 23, 26)
 $form.ForeColor = [System.Drawing.Color]::FromArgb(232, 234, 237)
-$form.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 
 $title = New-Object System.Windows.Forms.Label
 $title.Text = (T "app.headline" "AxcyOS  -  Windows 10, minus the noise")
-$title.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 15)
+$title.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 17)
 $title.ForeColor = [System.Drawing.Color]::FromArgb(138, 180, 248)
 $title.AutoSize = $true
-$title.Location = New-Object System.Drawing.Point(16, 12)
+$title.Location = New-Object System.Drawing.Point(20, 14)
 $form.Controls.Add($title)
 
 $sub = New-Object System.Windows.Forms.Label
 $sub.Text = (T "app.sub" "ISO source: UUP dump or your own file.  Build: debloat + first-logon setup + clean ISO.")
 $sub.ForeColor = [System.Drawing.Color]::FromArgb(154, 160, 166)
 $sub.AutoSize = $true
-$sub.Location = New-Object System.Drawing.Point(18, 44)
+$sub.Location = New-Object System.Drawing.Point(22, 50)
 $form.Controls.Add($sub)
 
 # one hairline under the header: the only "chrome" the flat dark look needs
 $divider = New-Object System.Windows.Forms.Panel
-$divider.Location = New-Object System.Drawing.Point(16, 64)
+$divider.Location = New-Object System.Drawing.Point(20, 76)
 $divider.Size = New-Object System.Drawing.Size(900, 1)
-$divider.BackColor = [System.Drawing.Color]::FromArgb(60, 64, 67)
+$divider.BackColor = [System.Drawing.Color]::FromArgb(40, 43, 48)
 $form.Controls.Add($divider)
 
-function New-Group {
+function New-Card {
     param([string]$Text, [int]$X, [int]$Y, [int]$W, [int]$H)
-    $g = New-Object System.Windows.Forms.GroupBox
-    $g.Text = $Text
-    $g.Location = New-Object System.Drawing.Point($X, $Y)
-    $g.Size = New-Object System.Drawing.Size($W, $H)
-    # a slightly lighter card on the dark canvas: flat, no bevel, no gradients
-    $g.BackColor = [System.Drawing.Color]::FromArgb(40, 41, 45)
-    $g.ForeColor = [System.Drawing.Color]::FromArgb(180, 186, 192)
-    $g.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 9)
-    return $g
+    $c = New-Object AxcyUI.Card
+    $c.Title = $Text
+    $c.Location = New-Object System.Drawing.Point($X, $Y)
+    $c.Size = New-Object System.Drawing.Size($W, $H)
+    $c.Body.Size = New-Object System.Drawing.Size($W, ($H - 38))
+    return $c
 }
 
 function New-Label {
@@ -154,6 +392,7 @@ function New-Label {
     $l.Text = $Text
     $l.Location = New-Object System.Drawing.Point($X, $Y)
     $l.ForeColor = [System.Drawing.Color]::FromArgb($R, $G, $B)
+    $l.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
     if ($W -gt 0) { $l.Size = New-Object System.Drawing.Size($W, $H) } else { $l.AutoSize = $true }
     return $l
 }
@@ -162,42 +401,43 @@ function New-Combo {
     param([int]$X, [int]$Y, [int]$W)
     $c = New-Object System.Windows.Forms.ComboBox
     $c.DropDownStyle = "DropDownList"
+    $c.FlatStyle = "Flat"
     $c.Location = New-Object System.Drawing.Point($X, $Y)
-    $c.Size = New-Object System.Drawing.Size($W, 24)
+    $c.Size = New-Object System.Drawing.Size($W, 26)
+    $c.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
     $c.BackColor = [System.Drawing.Color]::FromArgb(45, 47, 51)
     $c.ForeColor = [System.Drawing.Color]::FromArgb(232, 234, 237)
     return $c
 }
 
 function New-Button {
-    param([string]$Text, [int]$X, [int]$Y, [int]$W, [int]$H)
-    $b = New-Object System.Windows.Forms.Button
+    param([string]$Text, [int]$X, [int]$Y, [int]$W, [int]$H, [string]$Kind = "ghost")
+    $b = New-Object AxcyUI.RoundButton
     $b.Text = $Text
     $b.Location = New-Object System.Drawing.Point($X, $Y)
     $b.Size = New-Object System.Drawing.Size($W, $H)
-    $b.FlatStyle = "Flat"
-    $b.BackColor = [System.Drawing.Color]::FromArgb(60, 64, 67)
-    $b.ForeColor = [System.Drawing.Color]::FromArgb(232, 234, 237)
-    $b.FlatAppearance.BorderSize = 0
-    $b.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(74, 79, 83)
-    $b.FlatAppearance.MouseDownBackColor = [System.Drawing.Color]::FromArgb(50, 54, 57)
-    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+    switch ($Kind) {
+        "primary" { $b.BackColor = [System.Drawing.Color]::FromArgb(138, 180, 248); $b.ForeColor = [System.Drawing.Color]::FromArgb(18, 20, 24); $b.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 9.5) }
+        "success" { $b.BackColor = [System.Drawing.Color]::FromArgb(129, 201, 149); $b.ForeColor = [System.Drawing.Color]::FromArgb(18, 20, 24); $b.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 10) }
+        "danger"  { $b.BackColor = [System.Drawing.Color]::FromArgb(58, 38, 40); $b.ForeColor = [System.Drawing.Color]::FromArgb(242, 138, 138) }
+        default   { $b.BackColor = [System.Drawing.Color]::FromArgb(37, 39, 44); $b.ForeColor = [System.Drawing.Color]::FromArgb(232, 234, 237) }
+    }
     return $b
 }
 
 # ---------- 1. source ----------
-$g1 = New-Group (T "g1" "1 - ISO source") 16 70 900 210
+$g1 = New-Card (T "g1" "1 - ISO source") 20 92 900 234
 $form.Controls.Add($g1)
 
-$rdoUup = New-Object System.Windows.Forms.RadioButton
+$rdoUup = New-Object AxcyUI.FlatRadio
 $rdoUup.Text = (T "src.uup" "UUP dump (Microsoft update servers: any build, Insider, ARM64)")
 $rdoUup.Location = New-Object System.Drawing.Point(14, 22)
 $rdoUup.Size = New-Object System.Drawing.Size(700, 22)
 $rdoUup.Checked = $true
 $rdoUup.ForeColor = [System.Drawing.Color]::FromArgb(232, 234, 237)
-$g1.Controls.Add($rdoUup)
+$g1.Body.Controls.Add($rdoUup)
 
-$g1.Controls.Add((New-Label (T "src.family" "Family") 32 54))
+$g1.Body.Controls.Add((New-Label (T "src.family" "Family") 32 54))
 $cboFam = New-Combo 110 50 300
 foreach ($f in @(
     (T "fam.w10" "Windows 10 22H2 (latest servicing)"),
@@ -206,7 +446,7 @@ foreach ($f in @(
     (T "fam.any" "Custom keyword")
 )) { $null = $cboFam.Items.Add($f) }
 $cboFam.SelectedIndex = 0
-$g1.Controls.Add($cboFam)
+$g1.Body.Controls.Add($cboFam)
 
 $txtKw = New-Object System.Windows.Forms.TextBox
 $txtKw.Location = New-Object System.Drawing.Point(418, 50)
@@ -215,9 +455,9 @@ $txtKw.Enabled = $false
 $txtKw.BackColor = [System.Drawing.Color]::FromArgb(45, 47, 51)
 $txtKw.ForeColor = [System.Drawing.Color]::FromArgb(232, 234, 237)
 $txtKw.Text = "19045"
-$g1.Controls.Add($txtKw)
+$g1.Body.Controls.Add($txtKw)
 
-$g1.Controls.Add((New-Label (T "src.arch" "Target arch") 566 54))
+$g1.Body.Controls.Add((New-Label (T "src.arch" "Target arch") 566 54))
 $cboArch = New-Combo 646 50 128
 foreach ($a in @(
     (T "arch.auto" "Auto (this PC)"),
@@ -226,46 +466,44 @@ foreach ($a in @(
     (T "arch.arm64" "ARM64")
 )) { $null = $cboArch.Items.Add($a) }
 $cboArch.SelectedIndex = 0
-$g1.Controls.Add($cboArch)
+$g1.Body.Controls.Add($cboArch)
 
-$g1.Controls.Add((New-Label (T "src.lang" "Language") 32 88))
+$g1.Body.Controls.Add((New-Label (T "src.lang" "Language") 32 88))
 $cboLang = New-Combo 110 84 140
 foreach ($l in @("zh-cn", "zh-tw", "en-us", "ja-jp", "ko-kr")) { $null = $cboLang.Items.Add($l) }
 $cboLang.SelectedIndex = 0
-$g1.Controls.Add($cboLang)
+$g1.Body.Controls.Add($cboLang)
 
-$g1.Controls.Add((New-Label (T "src.ed" "Edition") 262 88))
+$g1.Body.Controls.Add((New-Label (T "src.ed" "Edition") 262 88))
 $cboEd = New-Combo 330 84 240
 foreach ($e in @("Windows Pro|PROFESSIONAL", "Windows Home|CORE", "Windows Home China|CORECOUNTRYSPECIFIC", "Windows Pro Workstations|PPIPRO", "Windows Education|EDUCATION", "Windows Enterprise|ENTERPRISE")) {
     $null = $cboEd.Items.Add($e.Split("|")[0] + "  (" + $e.Split("|")[1] + ")")
 }
 $cboEd.SelectedIndex = 0
-$g1.Controls.Add($cboEd)
+$g1.Body.Controls.Add($cboEd)
 
-$btnUup = New-Button (T "btn.uup" "Get the ISO via UUP") 600 80 290 40
-$btnUup.BackColor = [System.Drawing.Color]::FromArgb(138, 180, 248)
-$btnUup.ForeColor = [System.Drawing.Color]::FromArgb(32, 33, 36)
-$g1.Controls.Add($btnUup)
+$btnUup = New-Button (T "btn.uup" "Get the ISO via UUP") 596 80 290 42 "primary"
+$g1.Body.Controls.Add($btnUup)
 
-$rdoFile = New-Object System.Windows.Forms.RadioButton
+$rdoFile = New-Object AxcyUI.FlatRadio
 $rdoFile.Text = (T "src.file" "Local ISO file (an image you already own)")
 $rdoFile.Location = New-Object System.Drawing.Point(14, 132)
 $rdoFile.Size = New-Object System.Drawing.Size(600, 22)
 $rdoFile.ForeColor = [System.Drawing.Color]::FromArgb(232, 234, 237)
-$g1.Controls.Add($rdoFile)
+$g1.Body.Controls.Add($rdoFile)
 
-$g1.Controls.Add((New-Label (T "iso.label" "ISO") 32 166))
+$g1.Body.Controls.Add((New-Label (T "iso.label" "ISO") 32 166))
 $cboIso = New-Combo 110 162 460
-$g1.Controls.Add($cboIso)
+$g1.Body.Controls.Add($cboIso)
 
 $btnBrowse = New-Button (T "btn.browse" "Browse...") 578 160 110 26
-$g1.Controls.Add($btnBrowse)
+$g1.Body.Controls.Add($btnBrowse)
 
 $btnRefresh = New-Button (T "btn.refresh" "Refresh") 694 160 196 26
-$g1.Controls.Add($btnRefresh)
+$g1.Body.Controls.Add($btnRefresh)
 
 # ---------- 2. apps ----------
-$g2 = New-Group (T "g2" "2 - Preinstalled apps to remove") 16 288 900 210
+$g2 = New-Card (T "g2" "2 - Preinstalled apps to remove") 20 336 900 240
 $form.Controls.Add($g2)
 
 $clb = New-Object System.Windows.Forms.CheckedListBox
@@ -273,9 +511,11 @@ $clb.Location = New-Object System.Drawing.Point(14, 24)
 $clb.Size = New-Object System.Drawing.Size(620, 172)
 $clb.BackColor = [System.Drawing.Color]::FromArgb(45, 47, 51)
 $clb.ForeColor = [System.Drawing.Color]::FromArgb(232, 234, 237)
-$clb.BorderStyle = "FixedSingle"
+$clb.BorderStyle = "None"
 $clb.CheckOnClick = $true
-$g2.Controls.Add($clb)
+$clb.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+$clb.IntegralHeight = $false
+$g2.Body.Controls.Add($clb)
 
 $catFile = Join-Path $script:DataDir "AxcyOS-Apps.txt"
 if (Test-Path -LiteralPath $catFile) {
@@ -301,19 +541,19 @@ foreach ($a in $script:AppRows) {
 }
 
 $hintApps = New-Label (T "apps.hint" "Tick = remove at first logon.  New accounts are covered too (provisioned packages).") 650 26 232 52
-$g2.Controls.Add($hintApps)
+$g2.Body.Controls.Add($hintApps)
 
 $cntLbl = New-Label "" 652 82 200 20 138 180 248
-$g2.Controls.Add($cntLbl)
+$g2.Body.Controls.Add($cntLbl)
 
 $btnAll = New-Button (T "btn.all" "All 20") 650 106 100 26
-$g2.Controls.Add($btnAll)
+$g2.Body.Controls.Add($btnAll)
 
 $btnDef = New-Button (T "btn.def" "Default 16") 758 106 110 26
-$g2.Controls.Add($btnDef)
+$g2.Body.Controls.Add($btnDef)
 
 $btnNone = New-Button (T "btn.none" "None") 650 140 100 26
-$g2.Controls.Add($btnNone)
+$g2.Body.Controls.Add($btnNone)
 
 # counts are read from the catalog, so editing data\AxcyOS-Apps.txt keeps the
 # button labels honest
@@ -324,55 +564,43 @@ if ($script:AppRows.Count -gt 0) {
 }
 
 # ---------- 3. build ----------
-$g3 = New-Group (T "g3" "3 - Build the AxcyOS ISO") 16 504 900 86
+$g3 = New-Card (T "g3" "3 - Build the AxcyOS ISO") 20 586 900 120
 $form.Controls.Add($g3)
 
 $script:OutDir = if (Test-Path "E:\") { "E:\AxcyOS" } else { Join-Path $env:PUBLIC "AxcyOS" }
 
-$btnBuild = New-Object System.Windows.Forms.Button
-$btnBuild.Text = (T "btn.build" "Build  ->") + "  <name>-AxcyOS.iso"
-$btnBuild.Location = New-Object System.Drawing.Point(14, 24)
-$btnBuild.Size = New-Object System.Drawing.Size(520, 44)
-$btnBuild.BackColor = [System.Drawing.Color]::FromArgb(129, 201, 149)
-$btnBuild.ForeColor = [System.Drawing.Color]::FromArgb(32, 33, 36)
-$btnBuild.FlatStyle = "Flat"
-$btnBuild.FlatAppearance.BorderSize = 0
-$btnBuild.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(150, 215, 168)
-$btnBuild.Cursor = [System.Windows.Forms.Cursors]::Hand
-$g3.Controls.Add($btnBuild)
-
-$btnStop = New-Object System.Windows.Forms.Button
-$btnStop.Text = (T "btn.stop" "Stop")
-$btnStop.Location = New-Object System.Drawing.Point(544, 24)
-$btnStop.Size = New-Object System.Drawing.Size(140, 44)
-$btnStop.BackColor = [System.Drawing.Color]::FromArgb(95, 63, 66)
-$btnStop.ForeColor = [System.Drawing.Color]::FromArgb(242, 196, 196)
-$btnStop.FlatStyle = "Flat"
-$btnStop.FlatAppearance.BorderSize = 0
-$btnStop.FlatAppearance.MouseOverBackColor = [System.Drawing.Color]::FromArgb(124, 82, 86)
-$btnStop.Cursor = [System.Windows.Forms.Cursors]::Hand
+$btnBuild = New-Button ((T "btn.build" "Build  ->") + "  <name>-AxcyOS.iso") 16 22 500 46 "success"
+$g3.Body.Controls.Add($btnBuild)
+$btnStop = New-Button (T "btn.stop" "Stop") 528 22 130 46 "danger"
 $btnStop.Enabled = $false
-$g3.Controls.Add($btnStop)
+$g3.Body.Controls.Add($btnStop)
 
-$btnOpen = New-Button (T "btn.open" "Open output folder") 694 24 190 26
-$g3.Controls.Add($btnOpen)
+$btnOpen = New-Button (T "btn.open" "Open output folder") 672 22 200 30
+$g3.Body.Controls.Add($btnOpen)
 
-$lblPath = New-Label ((T "build.hint" "Output") + " " + $script:OutDir) 694 54 190 30
-$g3.Controls.Add($lblPath)
+$lblPath = New-Label ((T "build.hint" "Output") + " " + $script:OutDir) 674 60 200 34 120 126 132
+$g3.Body.Controls.Add($lblPath)
 
 # ---------- log ----------
+$logWell = New-Object AxcyUI.Well
+$logWell.Location = New-Object System.Drawing.Point(20, 718)
+$logH = $winH - 738
+if ($logH -lt 80) { $logH = 80 }
+$logWell.Size = New-Object System.Drawing.Size(900, $logH)
+$form.Controls.Add($logWell)
+
 $txtLog = New-Object System.Windows.Forms.TextBox
-$txtLog.Location = New-Object System.Drawing.Point(16, 600)
-$logH = $winH - 648
-if ($logH -lt 60) { $logH = 60 }
-$txtLog.Size = New-Object System.Drawing.Size(900, $logH)
+$txtLog.Location = New-Object System.Drawing.Point(14, 12)
+$txtLog.Size = New-Object System.Drawing.Size(872, ($logH - 24))
+$txtLog.Anchor = "Top,Left,Right,Bottom"
 $txtLog.Multiline = $true
 $txtLog.ReadOnly = $true
 $txtLog.ScrollBars = "Vertical"
-$txtLog.BackColor = [System.Drawing.Color]::FromArgb(23, 24, 26)
-$txtLog.ForeColor = [System.Drawing.Color]::FromArgb(208, 208, 208)
+$txtLog.BorderStyle = "None"
+$txtLog.BackColor = [System.Drawing.Color]::FromArgb(37, 39, 44)
+$txtLog.ForeColor = [System.Drawing.Color]::FromArgb(198, 202, 208)
 $txtLog.Font = New-Object System.Drawing.Font("Consolas", 9)
-$form.Controls.Add($txtLog)
+$logWell.Controls.Add($txtLog)
 
 function Write-Log {
     param([string]$Line)
