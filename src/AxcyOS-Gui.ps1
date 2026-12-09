@@ -249,21 +249,25 @@ namespace AxcyUI
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
             var ring = new Rectangle(0, (Height - 16) / 2, 16, 16);
-            var col = Checked ? Tok.Accent : (hover ? Gfx.Mix(Tok.Muted, Tok.Text, 0.4) : Tok.Muted);
+            Color col = Checked ? Tok.Accent : (hover ? Gfx.Mix(Tok.Muted, Tok.Text, 0.4) : Tok.Muted);
+            if (!Enabled) col = Gfx.Mix(col, Tok.Canvas, 0.6);
             using (var pen = new Pen(col, 1.6f)) g.DrawEllipse(pen, ring);
             if (Checked)
             {
-                using (var b = new SolidBrush(Tok.Accent))
+                Color dot = Enabled ? Tok.Accent : Gfx.Mix(Tok.Accent, Tok.Canvas, 0.6);
+                using (var b = new SolidBrush(dot))
                     g.FillEllipse(b, new Rectangle(ring.X + 4, ring.Y + 4, 8, 8));
             }
             var textRect = new Rectangle(24, 0, Math.Max(0, Width - 24), Height);
-            TextRenderer.DrawText(g, Text, Font, textRect, Tok.Text,
+            TextRenderer.DrawText(g, Text, Font, textRect, Enabled ? Tok.Text : Tok.Muted,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
 }
 '@
-Add-Type -TypeDefinition $uiSource -ReferencedAssemblies System.Windows.Forms, System.Drawing -ErrorAction Stop
+if (-not ("AxcyUI.Card" -as [type])) {
+    Add-Type -TypeDefinition $uiSource -ReferencedAssemblies System.Windows.Forms, System.Drawing -ErrorAction Stop
+}
 
 $script:Root    = $PSScriptRoot
 $script:Repo    = Split-Path $script:Root -Parent
@@ -347,6 +351,7 @@ $winH = 900
 if ($wa.Height -gt 0 -and ($wa.Height - 40) -lt $winH) { $winH = $wa.Height - 40 }
 if ($winH -lt 720) { $winH = 720 }
 $form.Size = New-Object System.Drawing.Size(940, $winH)
+$form.MinimumSize = New-Object System.Drawing.Size(940, 640)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedSingle"
 $form.MaximizeBox = $false
@@ -375,6 +380,14 @@ $divider.Location = New-Object System.Drawing.Point(20, 76)
 $divider.Size = New-Object System.Drawing.Size(900, 1)
 $divider.BackColor = [System.Drawing.Color]::FromArgb(40, 43, 48)
 $form.Controls.Add($divider)
+
+# 1366x768 这类屏幕放不下 900px 高的内容，用滚动宿主兜住，避免日志区被窗口底边切掉
+$host_ = New-Object System.Windows.Forms.Panel
+$host_.Location = New-Object System.Drawing.Point(0, 84)
+$host_.Size = New-Object System.Drawing.Size(($form.ClientSize.Width), ($form.ClientSize.Height - 84))
+$host_.AutoScroll = $true
+$host_.BackColor = [System.Drawing.Color]::FromArgb(22, 23, 26)
+$form.Controls.Add($host_)
 
 function New-Card {
     param([string]$Text, [int]$X, [int]$Y, [int]$W, [int]$H)
@@ -426,8 +439,8 @@ function New-Button {
 }
 
 # ---------- 1. source ----------
-$g1 = New-Card (T "g1" "1 - ISO source") 20 92 900 234
-$form.Controls.Add($g1)
+$g1 = New-Card (T "g1" "1 - ISO source") 20 8 880 234
+$host_.Controls.Add($g1)
 
 $rdoUup = New-Object AxcyUI.FlatRadio
 $rdoUup.Text = (T "src.uup" "UUP dump (Microsoft update servers: any build, Insider, ARM64)")
@@ -482,7 +495,7 @@ foreach ($e in @("Windows Pro|PROFESSIONAL", "Windows Home|CORE", "Windows Home 
 $cboEd.SelectedIndex = 0
 $g1.Body.Controls.Add($cboEd)
 
-$btnUup = New-Button (T "btn.uup" "Get the ISO via UUP") 596 80 290 42 "primary"
+$btnUup = New-Button (T "btn.uup" "Get the ISO via UUP") 586 80 280 42 "primary"
 $g1.Body.Controls.Add($btnUup)
 
 $rdoFile = New-Object AxcyUI.FlatRadio
@@ -499,12 +512,12 @@ $g1.Body.Controls.Add($cboIso)
 $btnBrowse = New-Button (T "btn.browse" "Browse...") 578 160 110 26
 $g1.Body.Controls.Add($btnBrowse)
 
-$btnRefresh = New-Button (T "btn.refresh" "Refresh") 694 160 196 26
+$btnRefresh = New-Button (T "btn.refresh" "Refresh") 664 160 206 26
 $g1.Body.Controls.Add($btnRefresh)
 
 # ---------- 2. apps ----------
-$g2 = New-Card (T "g2" "2 - Preinstalled apps to remove") 20 336 900 240
-$form.Controls.Add($g2)
+$g2 = New-Card (T "g2" "2 - Preinstalled apps to remove") 20 252 880 240
+$host_.Controls.Add($g2)
 
 $clb = New-Object System.Windows.Forms.CheckedListBox
 $clb.Location = New-Object System.Drawing.Point(14, 24)
@@ -540,7 +553,7 @@ foreach ($a in $script:AppRows) {
     if ($a.Dflt) { $clb.SetItemChecked($idx, $true) }
 }
 
-$hintApps = New-Label (T "apps.hint" "Tick = remove at first logon.  New accounts are covered too (provisioned packages).") 650 26 232 52
+$hintApps = New-Label (T "apps.hint" "Tick = remove at first logon.  New accounts are covered too (provisioned packages).") 646 26 224 52
 $g2.Body.Controls.Add($hintApps)
 
 $cntLbl = New-Label "" 652 82 200 20 138 180 248
@@ -549,7 +562,7 @@ $g2.Body.Controls.Add($cntLbl)
 $btnAll = New-Button (T "btn.all" "All 20") 650 106 100 26
 $g2.Body.Controls.Add($btnAll)
 
-$btnDef = New-Button (T "btn.def" "Default 16") 758 106 110 26
+$btnDef = New-Button (T "btn.def" "Default 16") 752 106 110 26
 $g2.Body.Controls.Add($btnDef)
 
 $btnNone = New-Button (T "btn.none" "None") 650 140 100 26
@@ -564,8 +577,8 @@ if ($script:AppRows.Count -gt 0) {
 }
 
 # ---------- 3. build ----------
-$g3 = New-Card (T "g3" "3 - Build the AxcyOS ISO") 20 586 900 120
-$form.Controls.Add($g3)
+$g3 = New-Card (T "g3" "3 - Build the AxcyOS ISO") 20 502 880 120
+$host_.Controls.Add($g3)
 
 $script:OutDir = if (Test-Path "E:\") { "E:\AxcyOS" } else { Join-Path $env:PUBLIC "AxcyOS" }
 
@@ -575,23 +588,24 @@ $btnStop = New-Button (T "btn.stop" "Stop") 528 22 130 46 "danger"
 $btnStop.Enabled = $false
 $g3.Body.Controls.Add($btnStop)
 
-$btnOpen = New-Button (T "btn.open" "Open output folder") 672 22 200 30
+$btnOpen = New-Button (T "btn.open" "Open output folder") 666 22 200 30
 $g3.Body.Controls.Add($btnOpen)
 
-$lblPath = New-Label ((T "build.hint" "Output") + " " + $script:OutDir) 674 60 200 34 120 126 132
+$lblPath = New-Label ((T "build.hint" "Output") + " " + $script:OutDir) 668 56 198 24 120 126 132
+$lblPath.AutoEllipsis = $true
 $g3.Body.Controls.Add($lblPath)
 
 # ---------- log ----------
 $logWell = New-Object AxcyUI.Well
-$logWell.Location = New-Object System.Drawing.Point(20, 718)
-$logH = $winH - 738
+$logWell.Location = New-Object System.Drawing.Point(20, 634)
+$logH = 162
 if ($logH -lt 80) { $logH = 80 }
-$logWell.Size = New-Object System.Drawing.Size(900, $logH)
-$form.Controls.Add($logWell)
+$logWell.Size = New-Object System.Drawing.Size(880, $logH)
+$host_.Controls.Add($logWell)
 
 $txtLog = New-Object System.Windows.Forms.TextBox
 $txtLog.Location = New-Object System.Drawing.Point(14, 12)
-$txtLog.Size = New-Object System.Drawing.Size(872, ($logH - 24))
+$txtLog.Size = New-Object System.Drawing.Size(852, ($logH - 24))
 $txtLog.Anchor = "Top,Left,Right,Bottom"
 $txtLog.Multiline = $true
 $txtLog.ReadOnly = $true
