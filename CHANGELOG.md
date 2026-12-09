@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.4 (2026-12-09)
+
+- **签名主体校验是子串匹配（低危，供应链）**：`Test-MicrosoftSigned` 用 `-notmatch "O=Microsoft Corporation"` 判发布者，`O=Microsoft Corporation Test` 这种主题同样能过。下载来的 ADK / oscdimg 一旦被中间人替换，只要证书主题里含这串字样就会被放行。现改为按 DN 字段边界匹配 `(^|,\s*)O=Microsoft Corporation(,|$)`。
+- 版本号同步到 VERSION 与 README。
+
 ## 1.2.3 (2026-12-09)
 
 安全问题两处（都不影响正常流程，属"外部数据进来先校验"）：

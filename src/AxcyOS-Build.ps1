@@ -210,7 +210,10 @@ function Test-MicrosoftSigned {
             return $false
         }
         $subj = "$($sig.SignerCertificate.Subject)"
-        if ($subj -notmatch "O=Microsoft Corporation") {
+        # 必须按 DN 里的完整字段比对：原来的 -notmatch "O=Microsoft Corporation" 是子串匹配，
+        # 一个主题写成 "O=Microsoft Corporation Test" / "O=Microsoft CorporationX" 的证书
+        # 同样能过。这里要求 O 字段前后是逗号或字符串边界。
+        if ($subj -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
             Say ("  [X] " + $What + ": signed by an unexpected publisher: " + $subj) "err"
             return $false
         }
