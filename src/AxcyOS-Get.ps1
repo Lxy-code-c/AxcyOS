@@ -100,7 +100,8 @@ function Get-UupLangs {
 
 function Get-UupEditions {
     param([string]$Uuid, [string]$Lang)
-    $j = Invoke-UupApi ("https://api.uupdump.net/listeditions.php?id=" + $Uuid + "&lang=" + $Lang)
+    # 这些值虽然来自 uupdump 的 JSON，但仍是外部输入：统一转义，防止上游返回带 & ? 的值把查询串改形
+    $j = Invoke-UupApi ("https://api.uupdump.net/listeditions.php?id=" + [uri]::EscapeDataString($Uuid) + "&lang=" + [uri]::EscapeDataString($Lang))
     $ids = @()
     $names = @{}
     if ($j.response) {
@@ -120,7 +121,7 @@ function Get-UupEditions {
 
 function Save-UupPack {
     param([string]$Uuid, [string]$Lang, [string]$Edition, [string]$OutFile)
-    $url = "https://uupdump.net/get.php?id=" + $Uuid + "&pack=" + $Lang + "&edition=" + $Edition
+    $url = "https://uupdump.net/get.php?id=" + [uri]::EscapeDataString($Uuid) + "&pack=" + [uri]::EscapeDataString($Lang) + "&edition=" + [uri]::EscapeDataString($Edition)
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     $lastErr = ""
     for ($try = 1; $try -le 2; $try++) {

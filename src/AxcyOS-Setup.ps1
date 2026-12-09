@@ -457,6 +457,13 @@ if ($SkipApps) {
         foreach ($line in (Get-Content -LiteralPath $listFile -Encoding UTF8)) {
             $t = $line.Trim()
             if ($t -eq "" -or $t.StartsWith("#")) { continue }
+            # 清单来自 ISO 里的文本文件，可能被人手改：Get-AppxPackage -Name 支持通配符，
+            # 一行 "*" 就会把整机所有应用（含商店/驱动配套包）全部移除，属不可逆破坏。
+            # 这里只放行 PackageFamily 合法字符，出现 *, ?, [ ] 直接跳过并告警。
+            if ($t -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
+                Write-Axcy ("忽略非法清单项（含通配符或非法字符）：" + $t) "WARN"
+                continue
+            }
             $remove += $t
         }
         if ($KeepXbox) {
