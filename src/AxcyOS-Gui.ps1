@@ -512,7 +512,7 @@ $g1.Body.Controls.Add($cboIso)
 $btnBrowse = New-Button (T "btn.browse" "Browse...") 578 160 110 26
 $g1.Body.Controls.Add($btnBrowse)
 
-$btnRefresh = New-Button (T "btn.refresh" "Refresh") 664 160 206 26
+$btnRefresh = New-Button (T "btn.refresh" "Refresh") 692 160 176 26
 $g1.Body.Controls.Add($btnRefresh)
 
 # ---------- 2. apps ----------
