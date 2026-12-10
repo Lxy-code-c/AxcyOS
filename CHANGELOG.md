@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.5 (2026-12-10)
+
+- **修「还原模式」扫描任意 .reg（中）**：找不到 `backup-*` 目录时，原代码会 `Get-ChildItem -Path $LogDir -Recurse -Filter *.reg` 把整个日志目录（用户可写）下所有 `.reg` 逐个以管理员权限 `reg import`。任何人往该目录丢一个改 `Winlogon\Shell` 或加服务/计划的 `.reg`，等用户跑一次 `-Restore` 就能提权到管理员。现在备份目录不存在就直接跳过并提示，不再递归扫。
+
 ## 1.2.4 (2026-12-09)
 
 - **签名主体校验是子串匹配（低危，供应链）**：`Test-MicrosoftSigned` 用 `-notmatch "O=Microsoft Corporation"` 判发布者，`O=Microsoft Corporation Test` 这种主题同样能过。下载来的 ADK / oscdimg 一旦被中间人替换，只要证书主题里含这串字样就会被放行。现改为按 DN 字段边界匹配 `(^|,\s*)O=Microsoft Corporation(,|$)`。

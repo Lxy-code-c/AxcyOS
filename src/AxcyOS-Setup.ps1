@@ -294,7 +294,10 @@ if ($Restore) {
         $regs = Get-ChildItem -LiteralPath $latestBackup.FullName -Filter "*.reg" -File -ErrorAction SilentlyContinue
         Write-Axcy ("从最新备份目录还原注册表: " + $latestBackup.Name) "INFO"
     } else {
-        $regs = Get-ChildItem -Path $LogDir -Recurse -Filter "*.reg" -File -ErrorAction SilentlyContinue
+        # 不再递归扫描整个日志目录：那里可能混着别的备份、旧的残留，或任何能写该目录的进程
+        # 丢进来的 .reg。备份目录不在，就当没有可还原项，交给用户手动指定。
+        $regs = @()
+        Write-Axcy "没有找到 backup-* 备份目录，跳过注册表还原（不会导入日志目录里的任意 .reg）" "WARN"
     }
     foreach ($r in $regs) {
         if ($DryRun) { Write-Axcy "将导入 $($r.FullName)" "DRY"; continue }
